@@ -1,11 +1,33 @@
-/* Instellingen  */
+/* Instellingen */
 const CONFIG = {
-  /* Codes die na post 4 en 5 verschijnen, per voorwerp (voorwerp 4 = post 4). Dit zijn de codes van de cijferslotjes. */
+  ANIMALS: [
+    { id: 'egel', name: 'Egel' },
+    { id: 'uil', name: 'Uil' },
+    { id: 'vos', name: 'Vos' },
+    { id: 'kikker', name: 'Kikker' },
+    { id: 'eekhoorn', name: 'Eekhoorn' },
+    { id: 'konijn', name: 'Konijn' }
+  ],
+  ITEMS: [
+    { id: 'lampje', name: 'Lampje', token: '9V3HG4BW', reserveCode: 'Q5X4', pin: null },
+    { id: 'boek', name: 'Receptboekje', token: '7E5PV56E', reserveCode: 'BN3V', pin: null },
+    { id: 'doos', name: 'Muziekdoosje', token: '6MA4XFN5', reserveCode: '4FGK', pin: null },
+    { id: 'kompas', name: 'Kompas', token: 'CP5KAHNU', reserveCode: 'EG2N', pin: null },
+    { id: 'sleutel', name: 'Sleutel', token: 'ELA45YVY', reserveCode: 'KFVG', pin: null }
+  ],
+  ORDER_START: [1, 2, 3, 4, 5],
+  KIOSK_IDLE_MS: 20000,
+  SESSION_IDLE_MS: 30 * 60 * 1000,
+
+  /* Codes die na post 4 en 5 verschijnen, per voorwerp. */
   CODES: { 4: ['4', '1', '7'], 5: ['4', '1', '7'] },
 
-  /* Post 4: locatie van het voorwerp (graden). null = nog niet ingevuld; dan werkt post 4 alleen in testmodus. */
+  /* Post 4: locatie van het voorwerp (graden). */
   POST4: { lat: null, lng: null, foundM: 6, rangeM: 60 },
 
-  /* Post 5: eindpunt van het pad. null = geen eindpunt; dan is de opdracht gelukt na 'secondsIfNoEnd' seconden stil lopen. */
+  /* Post 5: eindpunt van het pad. */
   POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 4, secondsIfNoEnd: 20 }
 };
+
+if (typeof module !== 'undefined' && module.exports) module.exports = CONFIG;
+if (typeof window !== 'undefined') window.CONFIG = CONFIG;

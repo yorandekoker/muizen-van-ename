@@ -18,15 +18,19 @@ function render() {
   const ps = PHONE[v.p];
   document.querySelector('#pbox').className = 'box phone-box' + (ps.tone ? ' ' + ps.tone : '');
   pEl.className = 'screen clean-phone' + (ps.tone ? ' ' + ps.tone : '');
-  pEl.innerHTML = `<div class="phone-body">${typeof ps.body === 'function' ? ps.body(state, {}) : ps.body}</div>`;
+  pEl.innerHTML = `<div class="phone-body">${typeof ps.body === 'function' ? ps.body(state, { free: CONFIG.ANIMALS }) : ps.body}${idle ? '' : phoneProgress(state)}</div>`;
   document.querySelector('#kbox').className = 'box kiosk-box' + (v.k.startsWith('gevonden') ? ' ok' : '');
   kEl.className = 'kscreen' + (v.k.startsWith('gevonden') ? ' ok' : '');
-  kEl.innerHTML = KIOSK[v.k](found);
+  kEl.innerHTML = KIOSK[v.k](found, idle ? null : state);
   const i = LIST.findIndex(l => (l.st === null && idle) || (l.st && !idle && l.st.stage === state.stage && l.st.item === state.item));
   if (i >= 0) pick.value = i;
 }
-function act(type, item) { if (type === 'start') { if (idle) { idle = false; state = Flow.fresh(); } } else if (type === 'restart') { idle = true; state = Flow.fresh(); } else if (!idle) state = Flow.apply(state, { type, item }); render(); }
-document.addEventListener('click', (e) => { const b = e.target.closest('#kscreen [data-act],#pscreen [data-act]'); if (!b || b.disabled) return; act(b.dataset.act, b.dataset.item ? Number(b.dataset.item) : state.item); });
+function act(type, item) { if (type === 'start') { if (idle) { idle = false; state = Flow.fresh(); } } else if (type === 'restart' || type === 'home') { idle = true; state = Flow.fresh(); } else if (!idle) state = Flow.apply(state, { type, item }); render(); }
+document.addEventListener('click', (e) => {
+  const animal = e.target.closest('#pscreen [data-act="choose_animal"]');
+  if (animal) { idle = false; state = Flow.fresh(); state.animal = CONFIG.ANIMALS.find((entry) => entry.id === animal.dataset.animal); render(); return; }
+  const b = e.target.closest('#kscreen [data-act],#pscreen [data-act]'); if (!b || b.disabled) return; act(b.dataset.act, b.dataset.item ? Number(b.dataset.item) : state.item);
+});
 function jump(i) { const l = LIST[Math.max(0, Math.min(LIST.length - 1, i))]; if (!l.st) { idle = true; state = Flow.fresh(); } else { idle = false; state = JSON.parse(JSON.stringify(l.st)); } render(); }
 const cur = () => Math.max(0, Number(pick.value) || 0);
 $('#prev').onclick = () => jump(cur() - 1); $('#nxt').onclick = () => jump(cur() + 1); pick.onchange = () => jump(cur());

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testmodus · De muizen van Ename</title>
+<link rel="stylesheet" href="styles.css?v=20261126-17">
+</head>
+<body class="test-page">
+<main class="test-wrap">
+  <h1>Ontwikkeltest</h1>
+  <p>Alleen zichtbaar met <code>?test=1</code>. Actieve gezinnen en scanmogelijkheden.</p>
+  <div class="test-actions">
+    <button id="refreshTest" type="button">Vernieuwen</button>
+    <button id="resetTest" type="button">Alles resetten</button>
+  </div>
+  <p id="testMessage" role="status"></p>
+  <section id="testSessions"></section>
+  <h2>Voorwerpen en reservecodes</h2>
+  <div id="testItems"></div>
+</main>
+<script src="config.js?v=20261126-17"></script>
+<script src="test.js?v=20261126-17"></script>
+</body>
+</html>

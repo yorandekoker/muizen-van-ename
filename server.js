@@ -1,150 +1,241 @@
-/* De muizen van Ename — server (Node 18+, geen extra pakketten).
-   Dient de website en houdt de toestand van het spel bij. Kiosk en gsm krijgen elke wijziging direct via SSE.
-   Starten:  node server.js        (poort via PORT, sleutel voor de bordjes via HW_KEY) */
+/* De muizen van Ename — Node-server voor de website en gedeelde spelsessies. */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const Flow = require('./public/flow.js');
+const CONFIG = require('./public/config.js');
 
 const PORT = process.env.PORT || 3000;
-const HW_KEY = process.env.HW_KEY || '';          /* leeg = geen sleutel nodig (alleen voor testen) */
-const IDLE_MS = Number(process.env.IDLE_MS || 30 * 60 * 1000);   /* sessie verloopt na zoveel stilte */
-const BUSY_MS = Number(process.env.BUSY_MS || 10 * 60 * 1000);   /* muizenhol geldt als bezet bij activiteit binnen dit venster */
+const HW_KEY = process.env.HW_KEY || '';
+const IDLE_MS = Number(process.env.IDLE_MS || CONFIG.SESSION_IDLE_MS);
 const PUBLIC = path.join(__dirname, 'public');
-
-const sessions = new Map();        /* id -> { id, state, claimed, updated, clients:Set } */
-let kioskId = null;                /* sessie die nu op de kiosk staat */
+const sessions = new Map();
 const kioskClients = new Set();
+let selectedSessionId = null, previousOrder = null;
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.gif': 'image/gif', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
-
 const now = () => Date.now();
-const newId = () => crypto.randomBytes(4).toString('hex');
-const publicState = (s) => (s ? { id: s.id, ...s.state } : null);
-const validItem = (item) => Number.isInteger(item) && item >= 1 && item <= 5;
-const detectableStages = new Set(['keuze', 'info', 'opdr', 'res', 'leg', 'oei']);
-const joinableStages = new Set(['welkom', 'verhaal']);
+const newId = () => crypto.randomBytes(8).toString('hex');
+const animalById = (id) => CONFIG.ANIMALS.find((animal) => animal.id === id);
+const itemByToken = (token) => CONFIG.ITEMS.findIndex((item) => item.token === token) + 1;
+const itemByCode = (code) => CONFIG.ITEMS.findIndex((item) => item.reserveCode === code) + 1;
+const publicState = (s) => (s ? { id: s.id, animal: s.animal, order: s.order.slice(), active: s.active, ...s.state } : null);
+const publicRoster = () => Array.from(sessions.values()).filter((s) => s.active).map((s) => ({
+  id: s.id, animal: s.animal, order: s.order.slice(), stage: s.state.stage, found: s.state.found.slice()
+}));
+const kioskSnapshot = () => ({
+  animals: CONFIG.ANIMALS,
+  active: publicRoster(),
+  selectedId: sessions.has(selectedSessionId) ? selectedSessionId : null,
+  selected: sessions.has(selectedSessionId) ? publicState(sessions.get(selectedSessionId)) : null
+});
 
-function sweep() {
-  for (const [id, s] of sessions) if (now() - s.updated > IDLE_MS) { sessions.delete(id); if (kioskId === id) kioskId = null; }
+function json(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
 }
-function send(set, data) { const line = `data: ${JSON.stringify(data)}\n\n`; for (const res of set) res.write(line); }
-function push(s) { send(s.clients, publicState(s)); if (kioskId === s.id) send(kioskClients, publicState(s)); }
-function pushKiosk() { send(kioskClients, publicState(sessions.get(kioskId))); }
-
-function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
 function apiError(res, code, message) { return json(res, code, { ok: false, error: message }); }
-function body(req) {
-  return new Promise((resolve) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 1e5) req.destroy(); }); req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch { resolve({}); } }); });
+function send(set, data) {
+  const line = `data: ${JSON.stringify(data)}\n\n`;
+  for (const res of set) { if (!res.destroyed) res.write(line); }
 }
+function pushKiosk() { send(kioskClients, kioskSnapshot()); }
+function push(s) { send(s.clients, publicState(s)); pushKiosk(); }
+
 function sse(req, res, set, first) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write(`data: ${JSON.stringify(first)}\n\n`);
   set.add(res);
-  const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+  const ping = setInterval(() => { if (!res.destroyed) res.write(': ping\n\n'); }, 20000);
   req.on('close', () => { clearInterval(ping); set.delete(res); });
 }
-const hwOk = (req, url) => !HW_KEY || url.searchParams.get('key') === HW_KEY || req.headers['x-key'] === HW_KEY;
+function body(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0, tooLarge = false;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 100000) { tooLarge = true; return; }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (tooLarge) return reject(Object.assign(new Error('verzoek is te groot'), { status: 413 }));
+      if (!chunks.length) return resolve({});
+      try {
+        const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error();
+        resolve(value);
+      } catch (_) { reject(Object.assign(new Error('ongeldige JSON'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+function hwOk(req, url) { return !HW_KEY || url.searchParams.get('key') === HW_KEY || req.headers['x-key'] === HW_KEY; }
 
-function act(s, action) {
-  const before = JSON.stringify(s.state);
-  s.state = Flow.apply(s.state, action);
-  s.updated = now();
-  if (JSON.stringify(s.state) !== before) push(s);
+function removeSession(s) {
+  sessions.delete(s.id);
+  if (selectedSessionId === s.id) selectedSessionId = null;
+  send(s.clients, null);
+  pushKiosk();
+}
+function sweep() {
+  for (const s of sessions.values()) if (now() - s.updated > IDLE_MS) removeSession(s);
+}
+function createSession(animalId) {
+  const animal = animalById(animalId);
+  if (!animal) return null;
+  if (Array.from(sessions.values()).some((s) => s.active && s.animal.id === animalId)) return null;
+  const order = previousOrder ? Flow.nextOrder(previousOrder) : CONFIG.ORDER_START.slice();
+  previousOrder = order.slice();
+  const s = { id: newId(), animal, order, state: Flow.fresh(), active: true, updated: now(), clients: new Set() };
+  sessions.set(s.id, s);
+  pushKiosk();
   return s;
 }
-function endSession(s) { sessions.delete(s.id); if (kioskId === s.id) kioskId = null; send(s.clients, null); pushKiosk(); }
-
-function create(claimed) {
-  const s = { id: newId(), state: Flow.fresh(), claimed, updated: now(), clients: new Set() };
-  sessions.set(s.id, s); kioskId = s.id; pushKiosk(); return s;
+function applyAction(s, action) {
+  const next = Flow.apply(s.state, action);
+  if (JSON.stringify(next) === JSON.stringify(s.state)) return false;
+  s.state = next;
+  s.updated = now();
+  if (s.state.stage === 'einde') s.active = false;
+  push(s);
+  return true;
+}
+function sessionList() {
+  const active = publicRoster();
+  const used = new Set(active.map((s) => s.animal.id));
+  return { animals: CONFIG.ANIMALS, active, free: CONFIG.ANIMALS.filter((animal) => !used.has(animal.id)) };
 }
 
 async function api(req, res, url) {
   sweep();
   const p = url.pathname, m = req.method;
+  let match;
 
-  /* gsm: bij een gezin horen bij de kiosk */
-  if (p === '/api/join' && m === 'POST') {
+  if (p === '/api/sessions' && m === 'GET') return json(res, 200, sessionList());
+  if (p === '/api/sessions' && m === 'POST') {
     const b = await body(req);
-    const own = b.id && sessions.get(b.id);
-    if (own && kioskId === own.id) { own.updated = now(); return json(res, 200, { id: own.id }); }
-    const cur = sessions.get(kioskId);
-    if (!cur) return json(res, 200, { id: create(true).id });
-    if (!cur.claimed) {
-      if (joinableStages.has(cur.state.stage)) {
-        cur.claimed = true; cur.updated = now(); return json(res, 200, { id: cur.id });
-      }
-      sessions.delete(cur.id);
-      if (kioskId === cur.id) kioskId = null;
-      return json(res, 200, { id: create(true).id });
-    }
-    if (now() - cur.updated > BUSY_MS || cur.state.stage === 'einde') { endSession(cur); return json(res, 200, { id: create(true).id }); }
-    return json(res, 200, { busy: true });
+    if (!animalById(b.animal)) return apiError(res, 400, 'Kies een geldig diertje.');
+    if (publicRoster().length >= CONFIG.ANIMALS.length) return apiError(res, 409, 'Alle diertjes zijn op pad. Even geduld, er komt er snel eentje vrij.');
+    if (Array.from(sessions.values()).some((s) => s.active && s.animal.id === b.animal)) return apiError(res, 409, 'Dit diertje is al op pad.');
+    return json(res, 201, publicState(createSession(b.animal)));
   }
-  let mm;
-  if ((mm = p.match(/^\/api\/sessions\/([a-f0-9]+)\/(stream|action)$/))) {
-    const s = sessions.get(mm[1]);
-    if (mm[2] === 'stream' && m === 'GET') return sse(req, res, s ? s.clients : new Set(), publicState(s));
-    if (!s) return json(res, 404, { error: 'onbekende sessie' });
-    if (mm[2] === 'action' && m === 'POST') {
+  if (p === '/api/sessions/claim' && m === 'POST') {
+    const b = await body(req), s = Array.from(sessions.values()).find((session) => session.active && session.animal.id === b.animal);
+    if (!s) return apiError(res, 404, 'Dit diertje is niet op pad. Kies een actief diertje.');
+    s.updated = now();
+    return json(res, 200, publicState(s));
+  }
+
+  if ((match = p.match(/^\/api\/sessions\/([a-f0-9]+)(?:\/(stream|action|scan))?$/))) {
+    const s = sessions.get(match[1]), suffix = match[2];
+    if (!s) return apiError(res, 404, 'Deze spelsessie bestaat niet meer.');
+    if (!suffix && m === 'GET') return json(res, 200, publicState(s));
+    if (suffix === 'stream' && m === 'GET') return sse(req, res, s.clients, publicState(s));
+    if (suffix === 'action' && m === 'POST') {
       const a = await body(req);
-      if (a.type === 'restart') { endSession(s); return json(res, 200, { ok: true }); }
-      act(s, a); return json(res, 200, publicState(s));
+      if (a.type === 'restart') { removeSession(s); return json(res, 200, { ok: true }); }
+      if (!s.active) return apiError(res, 409, 'Dit gezin heeft het spel al afgerond.');
+      if (a.type === 'scan' || a.type === 'detect') return apiError(res, 400, 'Gebruik de scanlink van het voorwerp.');
+      if (!applyAction(s, a)) return apiError(res, 409, 'Deze actie past nu niet.');
+      return json(res, 200, publicState(s));
+    }
+    if (suffix === 'scan' && m === 'POST') {
+      const b = await body(req);
+      if (!s.active) return apiError(res, 409, 'Dit gezin heeft het spel al afgerond.');
+      const token = typeof b.token === 'string' ? b.token.trim() : '';
+      const code = typeof b.code === 'string' ? b.code.trim().toUpperCase() : '';
+      const item = token ? itemByToken(token) : itemByCode(code);
+      if (!item) return apiError(res, 400, 'Deze scan is niet herkend. Controleer het voorwerp of probeer de reservecode.');
+      if (!applyAction(s, { type: 'scan', item })) {
+        if (s.state.found.includes(item)) return apiError(res, 409, 'Dit voorwerp is al gevonden.');
+        if (s.state.item && s.state.item !== item) return apiError(res, 409, 'Dit is een ander voorwerp. Scan het voorwerp dat jullie hebben gekozen.');
+        return apiError(res, 409, 'Dit voorwerp kan nu niet worden gescand.');
+      }
+      return json(res, 200, { ok: true, state: publicState(s) });
     }
   }
 
-  /* ophalen zonder live verbinding (tunnels en sommige netwerken laten SSE niet door) */
-  if ((mm = p.match(/^\/api\/sessions\/([a-f0-9]+)$/)) && m === 'GET') return json(res, 200, publicState(sessions.get(mm[1])));
-  if (p === '/api/kiosk' && m === 'GET') return json(res, 200, publicState(sessions.get(kioskId)));
-
-  /* kiosk */
-  if (p === '/api/kiosk/stream' && m === 'GET') return sse(req, res, kioskClients, publicState(sessions.get(kioskId)));
+  if (p === '/api/kiosk' && m === 'GET') return json(res, 200, kioskSnapshot());
+  if (p === '/api/kiosk/stream' && m === 'GET') return sse(req, res, kioskClients, kioskSnapshot());
+  if (p === '/api/kiosk/select' && m === 'POST') {
+    const b = await body(req), s = sessions.get(b.id);
+    if (!s || !s.active) return apiError(res, 404, 'Dit gezin is niet meer actief.');
+    s.updated = now();
+    selectedSessionId = s.id;
+    pushKiosk();
+    return json(res, 200, kioskSnapshot());
+  }
+  if (p === '/api/kiosk/home' && m === 'POST') {
+    selectedSessionId = null;
+    pushKiosk();
+    return json(res, 200, kioskSnapshot());
+  }
   if (p === '/api/kiosk/action' && m === 'POST') {
-    const a = await body(req);
-    let s = sessions.get(kioskId);
-    if (a.type === 'start') { if (!s) s = create(false); s.updated = now(); return json(res, 200, publicState(s)); }
-    if (!s) return json(res, 200, null);
-    if (a.type === 'restart') { endSession(s); return json(res, 200, null); }
-    act(s, a); return json(res, 200, publicState(s));
+    const b = await body(req), s = sessions.get(b.id);
+    if (!s || !s.active || selectedSessionId !== s.id) return apiError(res, 409, 'Selecteer eerst het gezin op de kiosk.');
+    if (b.type === 'scan' || b.type === 'detect') return apiError(res, 400, 'Scan het voorwerp met de gsm.');
+    if (!applyAction(s, { type: b.type, item: b.item })) return apiError(res, 409, 'Deze actie past nu niet.');
+    return json(res, 200, kioskSnapshot());
   }
 
-  /* bordjes en de Pi (beveiligd met HW_KEY als die is ingesteld) */
-  if (p === '/api/detect' && m === 'POST') {        /* NFC-lezer: { "item": 1..5 } */
-    if (!hwOk(req, url)) return apiError(res, 401, 'sleutel');
-    const b = await body(req);
-    if (!validItem(b.item)) return apiError(res, 400, 'item moet een geheel getal van 1 tot 5 zijn');
-    const s = sessions.get(kioskId);
-    if (!s || !detectableStages.has(s.state.stage)) return apiError(res, 409, 'geen actieve sessie waarin detectie kan');
-    const before = JSON.stringify(s.state);
-    act(s, { type: 'detect', item: b.item });
-    if (JSON.stringify(s.state) === before) return apiError(res, 409, 'detectie is niet uitgevoerd');
+  if ((match = p.match(/^\/api\/post\/([^/]*)\/(solved|failed)$/)) && m === 'POST') {
+    if (!hwOk(req, url)) return apiError(res, 401, 'Sleutel niet geldig.');
+    const n = Number(match[1]), b = await body(req), s = sessions.get(b.sessionId || selectedSessionId);
+    if (!Number.isInteger(n) || n < 1 || n > CONFIG.ITEMS.length) return apiError(res, 400, 'Postnummer is ongeldig.');
+    if (!s || !s.active || s.state.stage !== 'opdr' || s.state.item !== n) return apiError(res, 409, 'Deze post is nu niet actief voor dit gezin.');
+    if (!applyAction(s, { type: match[2] === 'solved' ? 'solve' : 'fail', item: n })) return apiError(res, 409, 'De postactie kon niet worden uitgevoerd.');
     return json(res, 200, { ok: true, state: publicState(s) });
   }
-  if ((mm = p.match(/^\/api\/post\/([^/]*)\/(solved|failed)$/)) && m === 'POST') {   /* post 1 tot 3 melden hier */
-    if (!hwOk(req, url)) return apiError(res, 401, 'sleutel');
-    const n = Number(mm[1]);
-    if (!validItem(n)) return apiError(res, 400, 'postnummer moet een geheel getal van 1 tot 5 zijn');
-    const s = sessions.get(kioskId);
-    if (!s || s.state.stage !== 'opdr' || s.state.item !== n) return apiError(res, 409, 'deze post is nu niet actief');
-    const before = JSON.stringify(s.state);
-    act(s, { type: mm[2] === 'solved' ? 'solve' : 'fail', item: n });
-    if (JSON.stringify(s.state) === before) return apiError(res, 409, 'postactie is niet uitgevoerd');
-    return json(res, 200, { ok: true, state: publicState(s) });
+
+  if (p.startsWith('/api/test/')) {
+    if (url.searchParams.get('test') !== '1') return apiError(res, 404, 'Niet gevonden.');
+    if (p === '/api/test/state' && m === 'GET') return json(res, 200, { sessions: publicRoster(), previousOrder });
+    if (p === '/api/test/expire' && m === 'POST') {
+      const b = await body(req), s = sessions.get(b.id);
+      if (!s) return apiError(res, 404, 'Deze spelsessie bestaat niet meer.');
+      s.updated = now() - IDLE_MS - 1;
+      sweep();
+      return json(res, 200, { ok: true });
+    }
+    if (p === '/api/test/reset' && m === 'POST') {
+      for (const s of sessions.values()) send(s.clients, null);
+      sessions.clear(); selectedSessionId = null; previousOrder = null;
+      pushKiosk();
+      return json(res, 200, { ok: true });
+    }
   }
-  if (p === '/api/health') return json(res, 200, { ok: true, sessions: sessions.size, kiosk: kioskId });
-  json(res, 404, { error: 'niet gevonden' });
+
+  if (p === '/api/health' && m === 'GET') return json(res, 200, { ok: true, sessions: publicRoster().length, selectedId: selectedSessionId });
+  return apiError(res, 404, 'Niet gevonden.');
 }
 
 http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    let f = decodeURIComponent(url.pathname); if (f === '/') f = '/phone.html';
-    const full = path.normalize(path.join(PUBLIC, f));
-    if (!full.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
-    fs.readFile(full, (e, d) => {
+    if (url.pathname.startsWith('/api/')) {
+      try { return await api(req, res, url); }
+      catch (e) {
+        if (res.headersSent) return;
+        if (e.status) return apiError(res, e.status, e.message);
+        console.error(e);
+        return apiError(res, 500, 'Er ging iets mis op de server.');
+      }
+    }
+    if (url.pathname === '/test.html' && url.searchParams.get('test') !== '1') {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Niet gevonden');
+    }
+    let file = decodeURIComponent(url.pathname);
+    if (file === '/') file = '/phone.html';
+    const full = path.normalize(path.join(PUBLIC, file));
+    if (!full.startsWith(PUBLIC + path.sep) && full !== PUBLIC) { res.writeHead(403); return res.end(); }
+    fs.readFile(full, (e, data) => {
       if (e) { res.writeHead(404); return res.end('Niet gevonden'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); res.end(d);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      res.end(data);
     });
-  } catch (e) { console.error(e); if (!res.headersSent) json(res, 500, { error: 'serverfout' }); }
-}).listen(PORT, () => console.log(`De muizen van Ename draait op http://localhost:${PORT}  (gsm: /, kiosk: /kiosk.html, demo: /demo.html)`));
+  } catch (e) {
+    console.error(e);
+    if (!res.headersSent) return apiError(res, 500, 'Er ging iets mis op de server.');
+  }
+}).listen(PORT, () => console.log(`De muizen van Ename draait op http://localhost:${PORT} (gsm: /phone.html, kiosk: /kiosk.html)`));

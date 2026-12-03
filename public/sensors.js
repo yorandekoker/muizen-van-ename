@@ -67,9 +67,12 @@ const Sensors = (() => {
     testMode = true;
     const d = document.createElement('div');
     d.id = 'testpanel';
-    d.innerHTML = `<b>Test</b> afstand tot voorwerp <input id="tdist" type="range" min="0" max="80" value="80"><output id="tdo">80 m</output>
-      · beweging <input id="tshake" type="range" min="0" max="8" step="0.5" value="0"><output id="tso">0</output>
-      <button id="tfin" type="button">pad klaar</button>`;
+    d.innerHTML = `<b>Test</b>
+      <label for="tdist">Afstand tot voorwerp <output id="tdo">80 m</output></label>
+      <input id="tdist" type="range" min="0" max="80" value="80">
+      <label for="tshake">Beweging <output id="tso">0</output></label>
+      <input id="tshake" type="range" min="0" max="8" step="0.5" value="0">
+      <button id="tfin" type="button">Pad klaar</button>`;
     document.body.appendChild(d);
     d.querySelector('#tdist').oninput = (e) => { d.querySelector('#tdo').textContent = e.target.value + ' m'; listeners.dist && listeners.dist(Number(e.target.value)); };
     d.querySelector('#tshake').oninput = (e) => { d.querySelector('#tso').textContent = e.target.value; };
