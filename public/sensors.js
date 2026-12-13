@@ -16,8 +16,24 @@ const Sensors = (() => {
   function stop() {
     if (geoId != null && navigator.geolocation) navigator.geolocation.clearWatch(geoId);
     if (motionHandler) removeEventListener('devicemotion', motionHandler);
-    clearInterval(timer); geoId = motionHandler = timer = null;
+    clearInterval(timer); clearInterval(statusTimer); statusTimer = null; statusMsg = ''; const g = document.getElementById('geostatus'); if (g) g.remove(); geoId = motionHandler = timer = null;
   }
+
+  /* Korte melding onder de opdracht (bv. locatie niet toegestaan). */
+  let statusMsg = '', statusTimer = null;
+  function showStatus() {
+    const fill = document.getElementById('thfill');
+    const host = fill && fill.closest('.phone-body');
+    let el = document.getElementById('geostatus');
+    if (!host) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'geostatus'; el.className = 'a';
+      el.style.cssText = 'left:24px;top:262px;width:170px;font-size:15px;line-height:20px;color:#1c2b4a';
+      host.appendChild(el);
+    }
+    el.textContent = statusMsg;
+  }
+  function setStatus(msg) { statusMsg = msg; showStatus(); }
 
   /* Post 4: onLevel(0..1), onFound() */
   function startPost4(cfg, onLevel, onFound) {
@@ -28,9 +44,20 @@ const Sensors = (() => {
       if (hits >= 2) { done = true; buzz([300, 100, 300]); onFound(); }
     };
     listeners.dist = feed;
-    if (cfg.lat != null && navigator.geolocation) {
-      geoId = navigator.geolocation.watchPosition((p) => feed(dist(p.coords.latitude, p.coords.longitude, cfg.lat, cfg.lng)), () => {}, { enableHighAccuracy: true, maximumAge: 1000 });
-    }
+    if (cfg.lat == null) return;
+    if (!navigator.geolocation) { setStatus('Deze browser kan je locatie niet gebruiken. Probeer Safari of Chrome.'); return; }
+    setStatus('Locatie zoeken... Tik op "Toestaan" als je telefoon erom vraagt.');
+    statusTimer = setInterval(showStatus, 1000);
+    /* watchPosition zelf vraagt automatisch om toestemming zodra de opdracht opent. */
+    geoId = navigator.geolocation.watchPosition((p) => {
+      const m = dist(p.coords.latitude, p.coords.longitude, cfg.lat, cfg.lng);
+      setStatus('Nog ongeveer ' + Math.round(m) + ' m (gps ±' + Math.round(p.coords.accuracy) + ' m)');
+      feed(m);
+    }, (err) => {
+      if (err.code === 1) setStatus('Locatie is geweigerd. Tik op het slotje of de instellingen naast de webadresbalk, kies Locatie > Toestaan en laad de pagina opnieuw.');
+      else if (err.code === 2) setStatus('Je locatie is niet beschikbaar. Zet de locatie (gps) van je telefoon aan.');
+      else setStatus('Even geduld, de gps zoekt je positie... Sta buiten, niet onder een dak.');
+    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   }
 
   /* Post 5: onLevel(0..1), onFail(), onFinish() */
