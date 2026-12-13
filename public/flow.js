@@ -21,6 +21,8 @@
         if (s.stage === 'keuze' && validItem(n) && !s.found.includes(n)) { s.stage = 'info'; s.item = n; } break;
       case 'back':
         if (s.stage === 'info' || s.stage === 'opdr') { s.stage = 'keuze'; s.item = null; } break;
+      case 'back_to_info':
+        if (s.stage === 'opdr' && validItem(s.item)) s.stage = 'info'; break;
       case 'to_task':
         if (s.stage === 'info') s.stage = 'opdr'; break;
       case 'solve':

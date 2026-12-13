@@ -37,9 +37,12 @@ function setFeedback(message) {
 function render() {
   const id = Flow.view(state).p, screen = PHONE[id];
   document.getElementById('pbox').className = 'full' + (screen.tone ? ' ' + screen.tone : '');
-  pEl.className = 'screen clean-phone' + (screen.tone ? ' ' + screen.tone : '');
+  pEl.className = 'screen clean-phone' + (state && state.stage === 'opdr' ? ' has-phone-return' : '') + (screen.tone ? ' ' + screen.tone : '');
   let body = typeof screen.body === 'function' ? screen.body(state || {}, ctx) : screen.body;
   if (sid && state) body += phoneProgress(state);
+  if (state && state.stage === 'opdr') {
+    body += `<button class="a link phone-return-link" type="button" data-act="back_to_info">Terug naar de kaart en uitleg</button>`;
+  }
   if (testMode && state && state.stage === 'opdr') {
     body += `<div class="phone-temp-actions"><button class="tmpbtn" type="button" data-act="back">&lt; Terug</button><button class="tmpbtn" type="button" data-act="solve">Opdracht voltooien</button></div>`;
   }
