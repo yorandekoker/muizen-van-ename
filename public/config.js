@@ -23,7 +23,7 @@ const CONFIG = {
   CODES: { 4: ['4', '1', '7'], 5: ['4', '1', '7'] },
 
   /* Post 4: locatie van het voorwerp (graden). */
-POST4: { lat: 50.8598296, lng: 3.6361799, foundM: 10, rangeM: 60 },
+POST4: { lat: 50.8598296, lng: 3.6361799, foundM: 4, rangeM: 40, maxAcc: 12 },
 
   /* Post 5: eindpunt van het pad. */
 POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 4, secondsIfNoEnd: 20 }

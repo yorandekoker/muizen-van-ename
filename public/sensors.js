@@ -63,10 +63,11 @@ const Sensors = (() => {
   /* Post 4: onLevel(0..1), onFound() */
   function startPost4(cfg, onLevel, onFound) {
     stop(); let hits = 0, done = false;
+    /* Dichtbij verandert de thermometer sneller: zo zie je elke meter. */
     const feed = (m) => {
-      if (done) return; onLevel(Math.max(0, Math.min(1, 1 - m / cfg.rangeM)));
+      if (done) return; onLevel(Math.max(0, Math.min(1, 1 - Math.sqrt(Math.max(0, m) / cfg.rangeM))));
       hits = m <= cfg.foundM ? hits + 1 : 0;
-      if (hits >= 2) { done = true; buzz([300, 100, 300]); onFound(); }
+      if (hits >= 3) { done = true; onLevel(1); buzz([300, 100, 300]); onFound(); }
     };
     listeners.dist = feed;
     if (cfg.lat == null) return;
@@ -76,6 +77,8 @@ const Sensors = (() => {
     /* watchPosition zelf vraagt automatisch om toestemming zodra de opdracht opent. */
     geoId = navigator.geolocation.watchPosition((p) => {
       const m = dist(p.coords.latitude, p.coords.longitude, cfg.lat, cfg.lng);
+      const maxAcc = cfg.maxAcc || 15;
+      if (p.coords.accuracy > maxAcc) { setStatus('GPS is nog niet nauwkeurig genoeg (±' + Math.round(p.coords.accuracy) + ' m). Even buiten wachten, weg van gebouwen.'); return; }
       setStatus('Nog ongeveer ' + Math.round(m) + ' m (gps ±' + Math.round(p.coords.accuracy) + ' m)' + (testMode ? ' | jij staat op ' + p.coords.latitude.toFixed(7) + ', ' + p.coords.longitude.toFixed(7) : ''));
       feed(m);
     }, (err) => {
