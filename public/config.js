@@ -26,7 +26,7 @@ const CONFIG = {
 POST4: { lat: 50.8598296, lng: 3.6361799, foundM: 4, rangeM: 40, maxAcc: 12 },
 
   /* Post 5: eindpunt van het pad. */
-POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 4, secondsIfNoEnd: 20 }
+POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 1.5, micMax: 0.012, secondsIfNoEnd: 20 }
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CONFIG;

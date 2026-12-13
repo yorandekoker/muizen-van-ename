@@ -127,8 +127,7 @@ const SCREENS = [
     title(478, 'Gelukt! De muizen zijn blij', 'ok') + desc(574, 'Het doosje wordt nu geopend') + primary('Ga verder', 'to_leg') },
   { id: 'code', name: '9 · Goed gedaan met code (post 4 en 5)', role: ROLE_ALL, tone: 'ok', body: (st) =>
     `<div class="a complete-phone" style="left:24px;top:248px">${completeAnimation(st.item)}</div>` +
-    title(475, 'Goed gedaan!', 'ok') + desc(535, 'De code van het kistje is') + codeBoxes(579, (CONFIG.CODES[st.item] || ['?', '?', '?'])) + primary('Ga verder', 'to_leg') },
-  { id: 'oei', name: '10 · Oei, fout', role: ROLE_DUO, tone: 'bad', body:
+    title(475, 'Goed gedaan!', 'ok') + desc(535, 'De code van het kistje is') + codeBoxes(579, (CONFIG.CODES[st.item] || ['?', '?', '?'])) + (st.item === 4 ? `<div class="a" style="left:24px;top:683px;width:342px;font-size:16px;line-height:22px;text-align:center">Het kistje staat binnen 5 meter van waar je nu bent.</div>` : '') + primary('Ga verder', 'to_leg') },  { id: 'oei', name: '10 · Oei, fout', role: ROLE_DUO, tone: 'bad', body:
     `<svg class="a" style="left:24px;top:279px" width="342" height="210" viewBox="0 0 342 210">${groundEl(100, 185, 200, 18, '#EBCFC9')}${mouse(119, 10, 156, 180, true)}</svg>` +
     symbolCircle(36, 292, I.cross) +
     title(497, 'Oei, probeer het nog eens!') + desc(585, 'Probeer het opnieuw, stap voor stap.') + primary('Probeer opnieuw', 'retry') },
