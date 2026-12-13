@@ -13,22 +13,47 @@ const Sensors = (() => {
   }
   function needsPermission() { return typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'; }
 
+  /* Microfoon (post 5): meet hoe luid het is. */
+  let micStream = null, micCtx = null, micTimer = null;
+  function stopMic() {
+    clearInterval(micTimer); micTimer = null;
+    if (micStream) micStream.getTracks().forEach((t) => t.stop());
+    if (micCtx) { try { micCtx.close(); } catch (e) { /* */ } }
+    micStream = micCtx = null;
+  }
+  async function startMic(onRms, onDenied) {
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      micCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (micCtx.state === 'suspended') await micCtx.resume();
+      const an = micCtx.createAnalyser(); an.fftSize = 1024;
+      micCtx.createMediaStreamSource(micStream).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      micTimer = setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        onRms(Math.sqrt(sum / buf.length));
+      }, 100);
+    } catch (e) { onDenied(); }
+  }
+
   function stop() {
     if (geoId != null && navigator.geolocation) navigator.geolocation.clearWatch(geoId);
     if (motionHandler) removeEventListener('devicemotion', motionHandler);
-    clearInterval(timer); clearInterval(statusTimer); statusTimer = null; statusMsg = ''; const g = document.getElementById('geostatus'); if (g) g.remove(); geoId = motionHandler = timer = null;
+    clearInterval(timer); clearInterval(statusTimer); statusTimer = null; stopMic(); statusMsg = ''; const g = document.getElementById('geostatus'); if (g) g.remove(); geoId = motionHandler = timer = null;
   }
 
   /* Korte melding onder de opdracht (bv. locatie niet toegestaan). */
   let statusMsg = '', statusTimer = null;
   function showStatus() {
     const fill = document.getElementById('thfill');
-    const host = fill && fill.closest('.phone-body');
+    const bar = document.getElementById('noise');
+    const host = (fill || bar) && (fill || bar).closest('.phone-body');
     let el = document.getElementById('geostatus');
     if (!host) { if (el) el.remove(); return; }
     if (!el) {
       el = document.createElement('div'); el.id = 'geostatus'; el.className = 'a';
-      el.style.cssText = 'left:24px;top:262px;width:170px;font-size:15px;line-height:20px;color:#1c2b4a';
+      el.style.cssText = (fill ? 'left:24px;top:262px;width:170px;' : 'left:24px;top:480px;width:342px;') + 'font-size:15px;line-height:20px;color:#1c2b4a';
       host.appendChild(el);
     }
     el.textContent = statusMsg;
@@ -62,10 +87,13 @@ const Sensors = (() => {
 
   /* Post 5: onLevel(0..1), onFail(), onFinish() */
   function startPost5(cfg, onLevel, onFail, onFinish) {
-    stop(); let ema = 0, over = 0, done = false; const t0 = Date.now();
+    stop(); let ema = 0, over = 0, done = false, micLvl = 0; const t0 = Date.now();
+    const micMax = cfg.micMax || 0.12, micFloor = 0.02;
+    startMic((rms) => { micLvl = micLvl * 0.6 + Math.max(0, Math.min(1, (rms - micFloor) / (micMax - micFloor))) * 0.4; },
+      () => { statusTimer = statusTimer || setInterval(showStatus, 1000); setStatus('Microfoon staat uit. Zet hem aan voor de volle opdracht: tik naast de webadresbalk op Instellingen > Microfoon > Toestaan.'); });
     const feed = (a) => {
       if (done) return;
-      ema = ema * 0.85 + a * 0.15; const lvl = Math.max(0, Math.min(1, ema / cfg.noiseMax)); onLevel(lvl);
+      ema = ema * 0.85 + a * 0.15; const lvl = Math.max(0, Math.min(1, Math.max(ema / cfg.noiseMax, micLvl))); onLevel(lvl);
       if (lvl > 0.8) buzz(60);
       over = lvl >= 1 ? over + 1 : 0;
       if (over >= 5) { done = true; buzz([400]); onFail(); }
