@@ -16,14 +16,14 @@ const CONFIG = {
     { id: 'sleutel', name: 'Sleutel', token: 'ELA45YVY', reserveCode: 'KFVG', pin: null }
   ],
   ORDER_START: [1, 2, 3, 4, 5],
-  KIOSK_IDLE_MS: 20000,
+  KIOSK_IDLE_MS: 15000,
   SESSION_IDLE_MS: 30 * 60 * 1000,
 
   /* Codes die na post 4 en 5 verschijnen, per voorwerp. */
   CODES: { 4: ['4', '1', '7'], 5: ['4', '1', '7'] },
 
   /* Post 4: locatie van het voorwerp (graden). */
-POST4: { lat: 50.8600755, lng: 3.6363435, foundM: 6, rangeM: 60 },
+POST4: { lat: 50.8598296, lng: 3.6361799, foundM: 10, rangeM: 60 },
 
   /* Post 5: eindpunt van het pad. */
 POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 4, secondsIfNoEnd: 20 }

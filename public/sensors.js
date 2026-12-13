@@ -88,7 +88,7 @@ const Sensors = (() => {
   /* Post 5: onLevel(0..1), onFail(), onFinish() */
   function startPost5(cfg, onLevel, onFail, onFinish) {
     stop(); let ema = 0, over = 0, done = false, micLvl = 0; const t0 = Date.now();
-    const micMax = cfg.micMax || 0.12, micFloor = 0.02;
+    const micMax = cfg.micMax || 0.04, micFloor = 0.008;
     startMic((rms) => { micLvl = micLvl * 0.6 + Math.max(0, Math.min(1, (rms - micFloor) / (micMax - micFloor))) * 0.4; },
       () => { statusTimer = statusTimer || setInterval(showStatus, 1000); setStatus('Microfoon staat uit. Zet hem aan voor de volle opdracht: tik naast de webadresbalk op Instellingen > Microfoon > Toestaan.'); });
     const feed = (a) => {
