@@ -76,7 +76,7 @@ const Sensors = (() => {
     /* watchPosition zelf vraagt automatisch om toestemming zodra de opdracht opent. */
     geoId = navigator.geolocation.watchPosition((p) => {
       const m = dist(p.coords.latitude, p.coords.longitude, cfg.lat, cfg.lng);
-      setStatus('Nog ongeveer ' + Math.round(m) + ' m (gps ±' + Math.round(p.coords.accuracy) + ' m)');
+      setStatus('Nog ongeveer ' + Math.round(m) + ' m (gps ±' + Math.round(p.coords.accuracy) + ' m)' + (testMode ? ' | jij staat op ' + p.coords.latitude.toFixed(7) + ', ' + p.coords.longitude.toFixed(7) : ''));
       feed(m);
     }, (err) => {
       if (err.code === 1) setStatus('Locatie is geweigerd. Tik op het slotje of de instellingen naast de webadresbalk, kies Locatie > Toestaan en laad de pagina opnieuw.');
@@ -88,15 +88,15 @@ const Sensors = (() => {
   /* Post 5: onLevel(0..1), onFail(), onFinish() */
   function startPost5(cfg, onLevel, onFail, onFinish) {
     stop(); let ema = 0, over = 0, done = false, micLvl = 0; const t0 = Date.now();
-    const micMax = cfg.micMax || 0.04, micFloor = 0.008;
-    startMic((rms) => { micLvl = micLvl * 0.6 + Math.max(0, Math.min(1, (rms - micFloor) / (micMax - micFloor))) * 0.4; },
+    const micMax = cfg.micMax || 0.025, micFloor = 0.006;
+    startMic((rms) => { micLvl = micLvl * 0.4 + Math.max(0, Math.min(1, (rms - micFloor) / (micMax - micFloor))) * 0.6; },
       () => { statusTimer = statusTimer || setInterval(showStatus, 1000); setStatus('Microfoon staat uit. Zet hem aan voor de volle opdracht: tik naast de webadresbalk op Instellingen > Microfoon > Toestaan.'); });
     const feed = (a) => {
       if (done) return;
-      ema = ema * 0.85 + a * 0.15; const lvl = Math.max(0, Math.min(1, Math.max(ema / cfg.noiseMax, micLvl))); onLevel(lvl);
+      ema = ema * 0.6 + a * 0.4; const lvl = Math.max(0, Math.min(1, Math.max(ema / cfg.noiseMax, micLvl))); onLevel(lvl);
       if (lvl > 0.8) buzz(60);
       over = lvl >= 1 ? over + 1 : 0;
-      if (over >= 5) { done = true; buzz([400]); onFail(); }
+      if (over >= 2) { done = true; buzz([400]); onFail(); }
     };
     listeners.noise = feed;
     motionHandler = (e) => {
