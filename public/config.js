@@ -23,10 +23,10 @@ const CONFIG = {
   CODES: { 4: ['4', '1', '7'], 5: ['4', '1', '7'] },
 
   /* Post 4: locatie van het voorwerp (graden). */
-  POST4: { lat: null, lng: null, foundM: 6, rangeM: 60 },
+POST4: { lat: 50.8600755, lng: 3.6363435, foundM: 6, rangeM: 60 },
 
   /* Post 5: eindpunt van het pad. */
-  POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 4, secondsIfNoEnd: 20 }
+POST5: { endLat: null, endLng: null, endM: 6, noiseMax: 4, secondsIfNoEnd: 20 }
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CONFIG;
