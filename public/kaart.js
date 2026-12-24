@@ -36,13 +36,13 @@ const Kaart = (() => {
 
   /* opts: doel (1..5 of 'hol'), found, mode, titel, zoom (extra zoom op het doel) */
   function html(opts) {
-    const o = Object.assign({ mode: 'preview', found: [], zoom: 2.2 }, opts || {});
+    const o = Object.assign({ mode: 'preview', found: [], zoom: 1 }, opts || {});
     const data = esc(JSON.stringify({ doel: o.doel || null, found: o.found || [], titel: o.titel || '', zoom: o.zoom }));
     const ctrl = o.mode === 'preview'
-      ? `<span class="kaart-open-hint">Tik om te vergroten</span>`
+      ? ''
       : `<div class="kaart-ctrl"><button type="button" data-k="in" aria-label="Inzoomen">+</button><button type="button" data-k="out" aria-label="Uitzoomen">−</button><button type="button" data-k="doel" aria-label="Toon het doel">◎</button></div>`;
     return `<div class="kaart kaart-${o.mode}${o.cls ? ' ' + o.cls : ''}" data-kaart="${data}" role="img" aria-label="Kaart van de abdij${o.titel ? ': ' + esc(o.titel) : ''}">` +
-      `<div class="kaart-world"><img src="img/kaart/kaart_basis.svg" width="${W}" height="${H}" alt="" draggable="false"></div>` +
+      `<svg class="kaart-world" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${KAART_BASIS}</svg>` +
       `<div class="kaart-pins">${pins(o.doel || null, o.found)}</div>${ctrl}</div>`;
   }
 
@@ -58,40 +58,47 @@ const Kaart = (() => {
     const world = el.querySelector('.kaart-world');
     const pinEls = [...el.querySelectorAll('.kpin')];
     const v = { s: 1, tx: 0, ty: 0 };
+    const preview = el.classList.contains('kaart-preview');
+    let moved = false;
     const size = () => ({ w: el.clientWidth, h: el.clientHeight });
     const fitS = () => { const z = size(); return Math.max(z.w / W, z.h / H); };
     const minS = () => Math.min(size().w / W, size().h / H) * 0.95;
     const maxS = () => Math.max(1.2, minS() * 4);
     function clamp() {
       const z = size(), mw = W * v.s, mh = H * v.s;
-      v.tx = mw <= z.w ? (z.w - mw) / 2 : Math.min(0, Math.max(z.w - mw, v.tx));
-      v.ty = mh <= z.h ? (z.h - mh) / 2 : Math.min(0, Math.max(z.h - mh, v.ty));
+      /* je mag tot een eind voorbij de rand: zo staat elke post met zijn naam volledig in beeld */
+      const px = z.w * 0.45, py = z.h * 0.45;
+      v.tx = Math.min(px, Math.max(z.w - mw - px, v.tx));
+      v.ty = Math.min(py, Math.max(z.h - mh - py, v.ty));
+      if (mw <= z.w && !cfg.doel) v.tx = (z.w - mw) / 2;
+      if (mh <= z.h && !cfg.doel) v.ty = (z.h - mh) / 2;
     }
     function draw() {
       clamp();
-      world.style.transform = `translate(${v.tx}px,${v.ty}px) scale(${v.s})`;
+      const z = size();
+      world.setAttribute('viewBox', `${-v.tx / v.s} ${-v.ty / v.s} ${z.w / v.s} ${z.h / v.s}`);
       for (const p of pinEls) p.style.transform = `translate(${v.tx + p.dataset.x * v.s}px,${v.ty + p.dataset.y * v.s}px)`;
       el.classList.toggle('ver', v.s < 0.14);
     }
     function center(pt, s) {
       const z = size();
       v.s = Math.max(minS(), Math.min(maxS(), s));
-      v.tx = z.w / 2 - pt.x * v.s; v.ty = z.h / 2 - pt.y * v.s;
+      v.tx = z.w / 2 - pt.x * v.s; v.ty = z.h * (preview ? 0.38 : 0.44) - pt.y * v.s;   /* iets hoger: onder de pin staat de naam */
       draw();
     }
     function home() {
-      if (cfg.doel) center(doelPunt(cfg.doel), minS() / 0.95 * (cfg.zoom || 2.2));
+      if (cfg.doel) center(doelPunt(cfg.doel), preview ? 0.115 : fitS() * (cfg.zoom || 1));
       else center({ x: W / 2, y: H / 2 }, minS());
     }
     function zoomAt(f, px, py) {
       const ns = Math.max(minS(), Math.min(maxS(), v.s * f));
-      v.tx = px - (px - v.tx) * ns / v.s; v.ty = py - (py - v.ty) * ns / v.s; v.s = ns;
+      v.tx = px - (px - v.tx) * ns / v.s; v.ty = py - (py - v.ty) * ns / v.s; v.s = ns; moved = true;
       draw();
     }
     el._kaart = { home, draw };
     if (!el.clientWidth) { requestAnimationFrame(() => { el._kaart = null; init(el); }); return; }
     home();
-    new ResizeObserver(() => draw()).observe(el);
+    new ResizeObserver(() => { if (el.clientWidth) (moved ? draw : home)(); }).observe(el);
 
     if (el.classList.contains('kaart-preview')) {
       el.addEventListener('click', (e) => { e.stopPropagation(); open(cfg, el); });
@@ -118,7 +125,7 @@ const Kaart = (() => {
       ptrs.set(e.pointerId, local(e));
       const pts = [...ptrs.values()];
       const mid = pts.length > 1 ? { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 } : pts[0];
-      if (last) { v.tx += mid.x - last.x; v.ty += mid.y - last.y; }
+      if (last) { moved = true; v.tx += mid.x - last.x; v.ty += mid.y - last.y; }
       if (pts.length > 1) {
         const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (lastDist) { zoomAt(d / lastDist, mid.x, mid.y); }
@@ -141,12 +148,12 @@ const Kaart = (() => {
 
   /* Kaart over het hele scherm (vanuit een klein kaartje). */
   function open(cfg, from) {
-    const host = from.closest('.phone-body, .screen, .kscreen') || document.body;
+    const host = from.closest('.screen, .kscreen') || document.body;
     const old = host.querySelector('.kaart-overlay'); if (old) old.remove();
     const ov = document.createElement('div');
     ov.className = 'kaart-overlay';
     ov.innerHTML = `<div class="kaart-overlay-top"><span class="kaart-overlay-titel">${esc(cfg.titel || 'Kaart')}</span><button type="button" class="kaart-close">Sluit kaart ✕</button></div>` +
-      html({ doel: cfg.doel, found: cfg.found, mode: 'full', zoom: (cfg.zoom || 2.2) * 0.75 });
+      html({ doel: cfg.doel, found: cfg.found, mode: 'full', zoom: 0.55 });
     ov.addEventListener('click', (e) => { if (e.target.closest('.kaart-close')) { e.stopPropagation(); ov.remove(); } });
     ov.addEventListener('pointerdown', (e) => e.stopPropagation());
     host.appendChild(ov);

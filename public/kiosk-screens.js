@@ -45,7 +45,7 @@ function kioskWelcome(snapshot) {
         return `<button type="button" class="a kiosk-animal kx-animal" data-session="${s.id}" style="left:${760 + i % 3 * 360}px;top:${590 + Math.floor(i / 3) * 210}px"><span class="kx-animal-name">${nm}</span><span class="kx-animal-sub">${n} van 5 schatten</span></button>`;
       }).join('')
       : `<div class="a kx-card kx-wait" style="left:760px;top:600px;width:1040px">Nog geen gezin op pad. Scan de QR-code om te beginnen!</div>`) +
-    kImg('muis_kind_blij.png', 'a kx-peek', '');
+    kImg('muis_kind_blij.png', 'a kx-peek left', '');
 }
 
 /* legende: vijf rondjes, gevonden schatten vullen de eerste vrije plaats */
@@ -82,22 +82,26 @@ const KIOSK = {
 };
 ITEMS.forEach((it, i) => {
   KIOSK['info' + (i + 1)] = (found, state) => {
-    const onPhone = state && state.stage === 'opdr';
+    // opdr/res/leg/oei: het gezin is met de gsm op pad
+    const stage = state && state.stage, onPhone = !!stage && stage !== 'info';
+    const open = stage === 'res' || stage === 'leg';
     const top = kTitle(`${KPOST[i]}`, 120, 50);
     const head = `<div class="a kx-card kx-side" style="left:1300px;top:190px;width:500px">` +
       `<div class="kx-head">${kSchat(i, 'kx-head-img')}<div><span class="kx-small">We zoeken</span><h2 class="kx-h2">${it.name}</h2></div></div>`;
     // tabblad Uitleg / Kaart. Op de gsm bezig = standaard de kaart, zodat iedereen ziet waar ze naartoe moeten.
     const key = (i + 1) + (onPhone ? 'p' : 'i');
     const tab = window.kxTab && window.kxTab.key === key ? window.kxTab.tab : (onPhone ? 'kaart' : 'uitleg');
-    const tabs = `<div class="a kx-tabs" style="left:968px;top:112px"><button type="button" data-kx-tab="uitleg" data-kx-key="${key}" class="${tab === 'uitleg' ? 'on' : ''}">▶ Uitleg</button><button type="button" data-kx-tab="kaart" data-kx-key="${key}" class="${tab === 'kaart' ? 'on' : ''}">Kaart</button></div>`;
+    const tabKnop = (id, label) => `<button type="button" data-kx-tab="${id}" data-kx-key="${key}" class="${tab === id ? 'on' : ''}">${label}</button>`;
+    const tabs = `<div class="a kx-tabs" style="left:640px;top:78px;width:600px">${tabKnop('uitleg', 'Uitleg')}${i === 1 ? tabKnop('oma', 'Oma muis') : ''}${tabKnop('kaart', 'Kaart')}</div>`;
     const media = (playLabel) => tab === 'kaart'
-      ? `<div class="a kx-map" style="left:120px;top:190px;width:1120px;height:630px">${Kaart.html({ doel: i + 1, found: state && state.found, mode: 'panel', zoom: 1.15 })}</div>`
+      ? `<div class="a kx-map" style="left:120px;top:190px;width:1120px;height:630px">${Kaart.html({ doel: i + 1, found: state && state.found, mode: 'panel', zoom: 1 })}</div>`
+      : tab === 'oma' ? kVideo('omaVideo', 'animations/post2_oma.mp4', 120, 190, 1120, 'Oma muis vertelt haar recept', 'Luister naar oma muis')
       : kVideo('postVideo', `animations/post${i + 1}_uitleg.mp4`, 120, 190, 1120, `Uitleg ${KPOST[i]}`, playLabel);
     if (onPhone) {
       return kScene(KBG[i]) + top + tabs + media('Bekijk de uitleg nog eens') +
-        head + `<div class="kx-phone-cta"><div class="kx-phone" aria-hidden="true"><i></i></div><div><b>Ga verder op je telefoon</b><p>Volg de opdracht op je gsm. Wandel naar de ${KPOST[i].toLowerCase()}: het roze rondje op de kaart.</p></div></div>` +
+        head + `<div class="kx-phone-cta"><div class="kx-phone" aria-hidden="true"><i></i></div><div><b>${open ? 'Bijna klaar!' : 'Ga verder op je telefoon'}</b><p>${open ? `Scan ${KLIDW[i]} met je gsm.` : `Wandel naar de ${KPOST[i].toLowerCase()}: het roze rondje op de kaart.`}</p></div></div>` +
         `<p class="kx-p small">Kistje open? Houd je telefoon tegen ${KLIDW[i]} en tik op de link. Kom daarna terug naar het muizenhol.</p></div>` +
-        klink('‹ Kies een andere schat', 'back', 120, 940);
+        (stage === 'opdr' ? klink('‹ Kies een andere schat', 'back', 120, 940) : '');
     }
     return kScene(KBG[i]) + top + tabs + media('Speel de uitleg af') +
       head + kStep(1, 'Bekijk de uitleg', 0, 0, 0, 'inline') + kStep(2, 'Tik op <i>Naar de opdracht</i>', 0, 0, 0, 'inline') + kStep(3, 'Ga verder op je telefoon', 0, 0, 0, 'inline') + `</div>` +

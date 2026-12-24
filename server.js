@@ -12,7 +12,7 @@ const sessions = new Map();
 const kioskClients = new Set();
 let selectedSessionId = null, previousOrder = null;
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.gif': 'image/gif', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.gif': 'image/gif', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const now = () => Date.now();
 const newId = () => crypto.randomBytes(8).toString('hex');
 const animalById = (id) => CONFIG.ANIMALS.find((animal) => animal.id === id);
@@ -149,7 +149,7 @@ async function api(req, res, url) {
       if (!applyAction(s, { type: 'scan', item })) {
         if (s.state.found.includes(item)) return apiError(res, 409, 'Dit voorwerp is al gevonden.');
         if (s.state.item && s.state.item !== item) return apiError(res, 409, 'Dit is een ander voorwerp. Scan het voorwerp dat jullie hebben gekozen.');
-        return apiError(res, 409, 'Dit voorwerp kan nu niet worden gescand.');
+        return apiError(res, 409, 'Kies eerst deze schat op je gsm of op het grote scherm. Scan hem daarna opnieuw.');
       }
       return json(res, 200, { ok: true, state: publicState(s) });
     }
@@ -229,10 +229,28 @@ http.createServer(async (req, res) => {
     if (file === '/') file = '/phone.html';
     const full = path.normalize(path.join(PUBLIC, file));
     if (!full.startsWith(PUBLIC + path.sep) && full !== PUBLIC) { res.writeHead(403); return res.end(); }
-    fs.readFile(full, (e, data) => {
-      if (e) { res.writeHead(404); return res.end('Niet gevonden'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      res.end(data);
+    fs.stat(full, (e, st) => {
+      if (e || !st.isFile()) { res.writeHead(404); return res.end('Niet gevonden'); }
+      const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
+      const head = { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag, 'Accept-Ranges': 'bytes' };
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
+      /* Safari (iPhone) speelt een video alleen af als de server losse stukken (Range) kan geven. */
+      let start = 0, end = st.size - 1, code = 200;
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (range && (range[1] || range[2]) && (!req.headers['if-range'] || req.headers['if-range'] === etag)) {
+        if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end, Number(range[2])); }
+        else start = Math.max(0, st.size - Number(range[2]));
+        if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+        code = 206;
+        head['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+      }
+      head['Content-Length'] = st.size ? end - start + 1 : 0;
+      res.writeHead(code, head);
+      if (req.method === 'HEAD' || !st.size) return res.end();
+      const file = fs.createReadStream(full, { start, end });
+      file.on('error', () => res.destroy());
+      res.on('close', () => file.destroy());
+      file.pipe(res);
     });
   } catch (e) {
     console.error(e);

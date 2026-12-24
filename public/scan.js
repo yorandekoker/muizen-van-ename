@@ -11,11 +11,12 @@ let sid = null, active = [], message = '', codeOpen = params.get('code') === '1'
 
 try { sid = storage.getItem(sessionKey); } catch (_) { sid = null; }
 async function request(url, data) {
-  const response = await fetch(url, data ? {
+  let response;
+  try { response = await fetch(url, data ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
-  } : { cache: 'no-store' });
+  } : { cache: 'no-store' }); } catch (_) { throw new Error('De verbinding is even weg. Probeer het zo opnieuw.'); }
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'De server is tijdelijk niet bereikbaar.');
+  if (!response.ok) throw Object.assign(new Error(result.error || 'De server is tijdelijk niet bereikbaar.'), { status: response.status });
   return result;
 }
 function saveSid(value) {
@@ -65,6 +66,12 @@ async function scanWithSession(credentials) {
   } catch (error) {
     message = error.message;
     busy = false;
+    if (error.status === 404) {   /* oud spel op deze gsm: opnieuw het diertje laten kiezen */
+      sid = null; pendingCredentials = credentials;
+      try { storage.removeItem(sessionKey); } catch (_) { /* geen opslag */ }
+      message = 'Kies jullie diertje, dan telt de schat mee.';
+      return loadActive();
+    }
     render();
   }
 }
@@ -106,6 +113,7 @@ if (sid) {
   if (!token) { if (!codeOpen) message = 'Deze scan is niet herkend. Typ de code die op de schat staat.'; render(); }
   else scanWithSession({ token });
 } else {
-  if (!token && !codeOpen) message = 'Deze scan is niet herkend. Typ de code die op de schat staat.';
+  if (token) message = 'Kies jullie diertje, dan telt de schat mee.';
+  else if (!codeOpen) message = 'Deze scan is niet herkend. Typ de code die op de schat staat.';
   loadActive();
 }

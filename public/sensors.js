@@ -1,6 +1,6 @@
 /* Sensoren van de gsm voor post 4 (locatie) en post 5 (beweging). Alles met een testmodus (?test=1). */
 const Sensors = (() => {
-  let geoId = null, motionHandler = null, timer = null, last = null, testMode = false;
+  let geoId = null, motionHandler = null, timer = null, levelTimer = null, last = null, testMode = false;
   const listeners = {};
   const rad = (d) => d * Math.PI / 180;
   const dist = (a, b, c, d) => { const R = 6371000, dp = rad(c - a), dl = rad(d - b); const x = Math.sin(dp / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dl / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
@@ -40,23 +40,14 @@ const Sensors = (() => {
   function stop() {
     if (geoId != null && navigator.geolocation) navigator.geolocation.clearWatch(geoId);
     if (motionHandler) removeEventListener('devicemotion', motionHandler);
-    clearInterval(timer); clearInterval(statusTimer); statusTimer = null; stopMic(); statusMsg = ''; const g = document.getElementById('geostatus'); if (g) g.remove(); geoId = motionHandler = timer = null;
+    clearInterval(timer); clearInterval(levelTimer); levelTimer = null; clearInterval(statusTimer); statusTimer = null; stopMic(); statusMsg = ''; showStatus(); geoId = motionHandler = timer = null;
   }
 
   /* Korte melding onder de opdracht (bv. locatie niet toegestaan). */
   let statusMsg = '', statusTimer = null;
   function showStatus() {
-    const fill = document.getElementById('thfill');
-    const bar = document.getElementById('noise');
-    const host = (fill || bar) && (fill || bar).closest('.phone-body');
-    let el = document.getElementById('geostatus');
-    if (!host) { if (el) el.remove(); return; }
-    if (!el) {
-      el = document.createElement('div'); el.id = 'geostatus'; el.className = 'a geostatus ' + (fill ? 'p4' : 'p5');
-      el.setAttribute('role', 'status');
-      host.appendChild(el);
-    }
-    el.textContent = statusMsg;
+    const el = document.getElementById('geostatus');
+    if (el && el.textContent !== statusMsg) el.textContent = statusMsg;
   }
   function setStatus(msg) { statusMsg = msg; showStatus(); }
 
@@ -64,10 +55,11 @@ const Sensors = (() => {
   function startPost4(cfg, onLevel, onFound) {
     stop(); let hits = 0, done = false;
     /* Dichtbij verandert de thermometer sneller: zo zie je elke meter. */
-    const feed = (m) => {
+    const feed = (m, acc) => {
       if (done) return; onLevel(Math.max(0, Math.min(1, 1 - Math.sqrt(Math.max(0, m) / cfg.rangeM))));
       hits = m <= cfg.foundM ? hits + 1 : 0;
-      if (hits >= 3) { done = true; onLevel(1); buzz([300, 100, 300]); onFound(); }
+      /* minder nauwkeurige gps: vraag een paar metingen meer voor we 'gevonden' zeggen */
+      if (hits >= (acc > (cfg.maxAcc || 15) ? 5 : 3)) { done = true; onLevel(1); buzz([300, 100, 300]); onFound(); }
     };
     listeners.dist = feed;
     if (cfg.lat == null) return;
@@ -78,9 +70,14 @@ const Sensors = (() => {
     geoId = navigator.geolocation.watchPosition((p) => {
       const m = dist(p.coords.latitude, p.coords.longitude, cfg.lat, cfg.lng);
       const maxAcc = cfg.maxAcc || 15;
-      if (p.coords.accuracy > maxAcc) { setStatus('GPS is nog niet nauwkeurig genoeg (±' + Math.round(p.coords.accuracy) + ' m). Even buiten wachten, weg van gebouwen.'); return; }
+      const acc = p.coords.accuracy;
+      if (acc > (cfg.maxAccFind || maxAcc)) {
+        setStatus('Gps zoekt nog (±' + Math.round(acc) + ' m). Ga even weg van muren en bomen.');
+        if (!done && acc <= 80) onLevel(Math.max(0, Math.min(.9, 1 - Math.sqrt(m / cfg.rangeM))));
+        hits = 0; return;
+      }
       setStatus('Nog ongeveer ' + Math.round(m) + ' m (gps ±' + Math.round(p.coords.accuracy) + ' m)' + (testMode ? ' | jij staat op ' + p.coords.latitude.toFixed(7) + ', ' + p.coords.longitude.toFixed(7) : ''));
-      feed(m);
+      feed(m, acc);
     }, (err) => {
       if (err.code === 1) setStatus('Locatie is geweigerd. Tik op het slotje of de instellingen naast de webadresbalk, kies Locatie > Toestaan en laad de pagina opnieuw.');
       else if (err.code === 2) setStatus('Je locatie is niet beschikbaar. Zet de locatie (gps) van je telefoon aan.');
@@ -90,23 +87,31 @@ const Sensors = (() => {
 
   /* Post 5: onLevel(0..1), onFail(), onFinish() */
   function startPost5(cfg, onLevel, onFail, onFinish) {
-    stop(); let ema = 0, over = 0, done = false, micLvl = 0; const t0 = Date.now();
+    stop(); let ema = 0, over = 0, done = false, micLvl = 0, lastMove = 0; const t0 = cfg.startedAt || Date.now();
     const micMax = cfg.micMax || 0.025, micFloor = 0.006;
     startMic((rms) => { micLvl = micLvl * 0.4 + Math.max(0, Math.min(1, (rms - micFloor) / (micMax - micFloor))) * 0.6; },
       () => { statusTimer = statusTimer || setInterval(showStatus, 1000); setStatus('Microfoon staat uit. Zet hem aan voor de volle opdracht: tik naast de webadresbalk op Instellingen > Microfoon > Toestaan.'); });
     const feed = (a) => {
       if (done) return;
-      ema = ema * 0.6 + a * 0.4; const lvl = Math.max(0, Math.min(1, Math.max(ema / cfg.noiseMax, micLvl))); onLevel(lvl);
+      ema = ema * 0.6 + a * 0.4; lastMove = Date.now();
+    };
+    /* Los van de bewegingssensor controleren, zodat ook alleen de microfoon je kan verraden. */
+    const check = () => {
+      if (done) return;
+      if (Date.now() - lastMove > 400) ema *= 0.7;   /* sensor zwijgt: balk zakt weer */
+      const lvl = Math.max(0, Math.min(1, Math.max(ema / cfg.noiseMax, micLvl))); onLevel(lvl);
       if (lvl > 0.8) buzz(60);
-      over = lvl >= 1 ? over + 1 : 0;
+      over = lvl >= 0.95 ? over + 1 : 0;   /* door het afvlakken wordt exact 1 bijna nooit gehaald */
       if (over >= 2) { done = true; buzz([400]); onFail(); }
     };
     listeners.noise = feed;
+    levelTimer = setInterval(check, 80);
     motionHandler = (e) => {
       const g = e.acceleration && e.acceleration.x != null ? e.acceleration : null;
       let a;
       if (g) a = Math.hypot(g.x || 0, g.y || 0, g.z || 0);
-      else { const q = e.accelerationIncludingGravity || {}; a = Math.abs(Math.hypot(q.x || 0, q.y || 0, q.z || 0) - 9.81); }
+      else { const q = e.accelerationIncludingGravity; if (!q || q.x == null) return;   /* toestel zonder bewegingssensor */
+        a = Math.abs(Math.hypot(q.x || 0, q.y || 0, q.z || 0) - 9.81); }
       feed(a);
     };
     addEventListener('devicemotion', motionHandler);

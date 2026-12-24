@@ -19,6 +19,7 @@ function render() {
   document.querySelector('#pbox').className = 'box phone-box' + (ps.tone ? ' ' + ps.tone : '');
   pEl.className = 'screen clean-phone' + (ps.tone ? ' ' + ps.tone : '');
   pEl.innerHTML = `<div class="phone-body">${typeof ps.body === 'function' ? ps.body(state, { free: CONFIG.ANIMALS }) : ps.body}${idle ? '' : phoneProgress(state)}</div>`;
+  pEl.querySelectorAll('.deco').forEach((el) => el.classList.toggle('te-klein', el.clientHeight < 74));
   document.querySelector('#kbox').className = 'box kiosk-box' + (v.k.startsWith('gevonden') ? ' ok' : '');
   kEl.className = 'kscreen' + (v.k.startsWith('gevonden') ? ' ok' : '');
   kEl.innerHTML = KIOSK[v.k](found, idle ? null : state);

@@ -24,11 +24,11 @@ Voorwerp n hoort bij post n.
 ## Instellen (`public/config.js`)
 - `ANIMALS`: de zes diertjes.
 - `ITEMS`: namen, scan-token, reservecode en optionele pinpositie (`pin: { x, y }` in procenten; `null` zolang onbekend).
-- `KIOSK_IDLE_MS`: tijd zonder aanraking waarna de kiosk teruggaat naar de startpagina (20 seconden).
+- `KIOSK_IDLE_MS`: tijd zonder aanraking waarna de kiosk teruggaat naar de startpagina (15 seconden; `KIOSK_IDLE_INFO_MS` = 45 seconden bij uitleg en kaart).
 - `SESSION_IDLE_MS`: tijd zonder activiteit waarna een gezinssessie verloopt (30 minuten).
 - `CODES`: de code die na post 4 en 5 getoond wordt.
 - `POST4`: coördinaten van het voorwerp (lat, lng). Zolang die leeg zijn werkt post 4 alleen in testmodus.
-- `POST5`: eindpunt van het pad en hoe streng "stil" is (`noiseMax`). Zonder eindpunt is de opdracht gelukt na 20 seconden stil lopen.
+- `POST5`: eindpunt van het pad en hoe streng "stil" is (`noiseMax`). Zonder eindpunt is de opdracht gelukt na `secondsIfNoEnd` (60) seconden stil lopen.
 
 ## Hardware (voorbeelden in `hardware/`, nog niet op echte onderdelen getest)
 - Een post meldt: `POST /api/post/<1-5>/solved?key=<HW_KEY>` (of `failed`). De melding geldt voor het geselecteerde gezin op de kiosk.

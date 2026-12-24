@@ -5,7 +5,7 @@ const KEY = 'ename.sid';
 const testMode = new URLSearchParams(location.search).get('test') === '1';
 const storage = testMode ? sessionStorage : localStorage;
 let sid = null, state = null, ctx = { free: null }, es = null, sensorKey = '', permAsked = false;
-let lastJson = '', fetching = false, p5Start = 0, p5Timer = null;
+let lastJson = '', lastHtml = '', fetching = false, p5Start = 0, p5Timer = null;
 
 try { sid = storage.getItem(KEY); } catch (_) { sid = null; }
 function saveSid(value) {
@@ -13,9 +13,12 @@ function saveSid(value) {
   try { value ? storage.setItem(KEY, value) : storage.removeItem(KEY); } catch (_) { ctx.error = 'Deze browser kan de spelsessie niet bewaren.'; }
 }
 async function request(url, data) {
-  const response = await fetch(url, data ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
-  } : { cache: 'no-store' });
+  let response;
+  try {
+    response = await fetch(url, data ? {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+    } : { cache: 'no-store' });
+  } catch (_) { throw new Error('De verbinding is even weg. Probeer het zo opnieuw.'); }
   const result = await response.json();
   if (!response.ok) {
     const error = new Error(result.error || 'De server is tijdelijk niet bereikbaar.');
@@ -40,30 +43,61 @@ function render() {
   pEl.className = 'screen clean-phone' + (state && state.stage === 'opdr' ? ' has-phone-return' : '') + (screen.tone ? ' ' + screen.tone : '');
   let body = typeof screen.body === 'function' ? screen.body(state || {}, ctx) : screen.body;
   if (sid && state) body += phoneProgress(state);
-  if (state && state.stage === 'opdr') {
-    body += `<button class="a link phone-return-link" type="button" data-act="back_to_info">Terug naar de kaart en uitleg</button>`;
-  }
+  /* extra knoppen komen in de vaste rij onderaan */
+  let extra = '';
   if (testMode && state && state.stage === 'opdr') {
-    body += `<div class="phone-temp-actions"><button class="tmpbtn" type="button" data-act="back">&lt; Terug</button><button class="tmpbtn" type="button" data-act="solve">Opdracht voltooien</button></div>`;
+    extra += `<div class="phone-temp-actions"><button class="tmpbtn" type="button" data-act="back">&lt; Terug</button><button class="tmpbtn" type="button" data-act="solve">Opdracht voltooien</button></div>`;
   }
-  if (testMode && state && state.stage === 'leg') body += `<button class="a btn" data-act="open_scan">Test: open scanscherm</button>`;
-  if (state && state.stage === 'opdr' && state.item >= 4 && Sensors.needsPermission() && !permAsked) body += `<button class="a btn perm" data-act="perm">&gt; Sensoren toestaan</button>`;
-  pEl.innerHTML = `<div class="phone-body">${body}</div>`;
-  if (ctx.error) setFeedback(ctx.error);
+  if (testMode && state && state.stage === 'leg') extra += `<button class="btn" data-act="open_scan">Test: open scanscherm</button>`;
+  if (state && state.stage === 'opdr' && state.item >= 4 && Sensors.needsPermission() && !permAsked) body = body.replace('<footer class="pg-foot">', `$&<button class="btn perm" type="button" data-act="perm">Sensoren toestaan</button>`);
+  if (extra) body = body.replace('</footer>', extra + '</footer>');
+  /* zelfde scherm = niet opnieuw tekenen: video, open kaart en scrollstand blijven staan */
+  if (body !== lastHtml) {
+    lastHtml = body;
+    /* oude video's loslaten, anders blijven ze verbindingen bezet houden */
+    pEl.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); });
+    pEl.innerHTML = `<div class="phone-body">${body}</div>`;
+    tidyDeco();
+  }
+  setFeedback(ctx.error);
   syncSensors();
+}
+
+/* Muisjes en andere versiering alleen tonen als er genoeg plaats over is. */
+function tidyDeco() {
+  const pg = pEl.querySelector('.pg');
+  if (pg) pg.classList.toggle('scrolt', pg.scrollHeight > pg.clientHeight + 26);
+  pEl.querySelectorAll('.deco').forEach((el) => {
+    el.classList.remove('te-klein');
+    el.classList.toggle('te-klein', el.clientHeight < 74 || el.scrollWidth > el.clientWidth + 2);
+  });
+}
+
+/* De klok van post 5 loopt door als de pagina kort herladen wordt. */
+const p5Key = () => 'ename.p5.' + sid;
+function p5Resume() {
+  try {
+    const old = JSON.parse(sessionStorage.getItem(p5Key()) || 'null');
+    if (old && Date.now() - old.last < 8000) return old.start;
+  } catch (_) { /* geen opslag */ }
+  return Date.now();
+}
+function p5Save(clear) {
+  try { clear ? sessionStorage.removeItem(p5Key()) : sessionStorage.setItem(p5Key(), JSON.stringify({ start: p5Start, last: Date.now() })); } catch (_) { /* geen opslag */ }
 }
 
 function syncSensors() {
   const key = state && state.stage === 'opdr' && state.item >= 4 ? 'p' + state.item : '';
   if (key === sensorKey) { tickPost5(); return; }
+  if (sensorKey === 'p5') p5Save(true);
   sensorKey = key; Sensors.stop();
   clearInterval(p5Timer); p5Timer = null;
-  if (key === 'p5') { p5Start = Date.now(); p5Timer = setInterval(tickPost5, 250); tickPost5(); }
+  if (key === 'p5') { p5Start = p5Resume(); p5Timer = setInterval(tickPost5, 250); tickPost5(); }
   if (key === 'p4') Sensors.startPost4(CONFIG.POST4, (lvl) => {
     const fill = document.getElementById('thfill');
     if (fill) { fill.setAttribute('y', 312 - 282 * lvl); fill.setAttribute('height', 282 * lvl); }
   }, () => sendAct('solve', 4));
-  if (key === 'p5') Sensors.startPost5(CONFIG.POST5, (lvl) => {
+  if (key === 'p5') Sensors.startPost5({ ...CONFIG.POST5, startedAt: p5Start }, (lvl) => {
     const noise = document.getElementById('noise');
     if (noise) noise.style.width = Math.round(lvl * 100) + '%';
   }, () => sendAct('fail', 5), () => sendAct('solve', 5));
@@ -73,6 +107,7 @@ function syncSensors() {
 function tickPost5() {
   const el = document.getElementById('p5time');
   if (!el || !p5Start) return;
+  p5Save();
   const total = CONFIG.POST5.secondsIfNoEnd || 60;
   const left = Math.max(0, total - (Date.now() - p5Start) / 1000);
   const s = Math.ceil(left);
@@ -85,7 +120,7 @@ function closeStream() { if (es) { es.close(); es = null; } }
 function setState(next) {
   const serialized = JSON.stringify(next);
   if (serialized === lastJson) {
-    if (ctx.error) { ctx.error = ''; render(); }
+    if (ctx.error) { ctx.error = ''; setFeedback(''); }
     return;
   }
   lastJson = serialized;
@@ -177,15 +212,7 @@ pEl.addEventListener('click', async (event) => {
   sendAct(action, button.dataset.item ? Number(button.dataset.item) : state && state.item);
 });
 
-function fit() {
-  const box = document.getElementById('pbox').getBoundingClientRect();
-  const viewport = window.visualViewport;
-  const width = viewport ? viewport.width : box.width;
-  const height = viewport ? viewport.height : box.height;
-  pEl.style.transform = `scale(${Math.min(width / 390, height / 844)})`;
-}
-addEventListener('resize', fit);
-if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+addEventListener('resize', tidyDeco);
 if (testMode) Sensors.testPanel();
 setInterval(async () => {
   if (!sid) return refreshChoices();
@@ -195,13 +222,13 @@ setInterval(async () => {
     if (!response.ok) {
       const result = await response.json();
       ctx.error = result.error || 'De verbinding is tijdelijk onderbroken.';
-      render();
+      setFeedback(ctx.error);
       return;
     }
     setState(await response.json());
   } catch (_) {
-    ctx.error = 'De verbinding is tijdelijk onderbroken. Er wordt opnieuw geprobeerd.';
-    render();
+    ctx.error = 'De verbinding is even weg. We proberen het opnieuw…';
+    setFeedback(ctx.error);
   }
 }, 2500);
-fit(); render(); loadSession();
+render(); loadSession();

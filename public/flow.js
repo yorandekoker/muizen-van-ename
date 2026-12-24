@@ -5,7 +5,7 @@
 })(typeof self !== 'undefined' ? self : this, function (CONFIG) {
   'use strict';
   const COUNT = CONFIG.ITEMS.length;
-  const ITEM_STAGES = ['keuze', 'info', 'opdr', 'res', 'leg', 'oei'];
+  const ITEM_STAGES = ['info', 'opdr', 'res', 'leg', 'oei'];
 
   const fresh = () => ({ stage: 'verhaal', item: null, found: [] });
   const clone = (s) => JSON.parse(JSON.stringify(s));
@@ -35,7 +35,7 @@
         if (s.stage === 'res') s.stage = 'leg'; break;
       case 'scan':
       case 'detect':
-        if (ITEM_STAGES.includes(s.stage) && validItem(n) && !s.found.includes(n) && (!s.item || s.item === n)) {
+        if (ITEM_STAGES.includes(s.stage) && validItem(n) && !s.found.includes(n) && s.item === n) {
           s.found.push(n); s.stage = 'gev'; s.item = n;
         } break;
       case 'next':
@@ -53,9 +53,9 @@
       case 'keuze': return { k: 'keuze', p: 'kijkKeuze' };
       case 'info': return { k: 'info' + n, p: 'info' + n };
       case 'opdr': return { k: 'info' + n, p: 'post' + n };
-      case 'res': return { k: 'keuze', p: n <= 3 ? 'gelukt' : 'code' };
-      case 'leg': return { k: 'keuze', p: 'kijkLeg' };
-      case 'oei': return { k: 'keuze', p: 'oei' };
+      case 'res': return { k: 'info' + n, p: n <= 3 ? 'gelukt' : 'code' };
+      case 'leg': return { k: 'info' + n, p: 'kijkLeg' };
+      case 'oei': return { k: 'info' + n, p: 'oei' };
       case 'gev': return { k: 'gevonden' + n, p: 'kijkGevonden' };
       case 'einde': return { k: 'einde', p: 'einde' };
       default: return { k: 'welkom', p: 'welkom' };
