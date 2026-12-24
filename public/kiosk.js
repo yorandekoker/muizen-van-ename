@@ -34,17 +34,44 @@ function closeNotice() {
   const overlay = kEl.querySelector('.kiosk-notice-overlay');
   if (overlay) overlay.remove();
 }
+let lastHtml = '';
 function render() {
   const session = snapshot && snapshot.selected;
   const id = session ? Flow.view(session).k : 'welkom';
-  document.getElementById('kbox').className = 'full kfull' + (id.startsWith('gevonden') ? ' ok' : '');
-  kEl.className = 'kscreen' + (id.startsWith('gevonden') ? ' ok' : '');
+  document.getElementById('kbox').className = 'full kfull kx-' + id.replace(/\d+$/, '');
+  kEl.className = 'kscreen kx-' + id.replace(/\d+$/, '');
   const found = new Set((session && session.found || []).map((n) => ITEMS[n - 1].id));
-  kEl.innerHTML = id === 'welkom'
+  const html = id === 'welkom'
     ? KIOSK.welkom(snapshot || { active: [] }, testMode)
     : KIOSK[id](found, session, testMode);
+  // zelfde scherm = niet opnieuw tekenen, zodat een lopende video niet stopt
+  if (html === lastHtml && !kEl.querySelector('.kiosk-error')) { syncIdle(); return; }
+  lastHtml = html;
+  kEl.innerHTML = html;
   if (id === 'welkom') renderQr();
+  autoPlay();
   syncIdle();
+}
+/* Video's spelen met geluid. Na een eerdere tik op de kiosk mag de browser meestal meteen starten;
+   lukt dat niet, dan blijft de grote speelknop staan. */
+function kioskRerender() { lastHtml = ''; render(); }
+function videoBox(video) { return video && video.closest('.kx-video'); }
+async function playVideo(video) {
+  if (!video) return;
+  const box = videoBox(video);
+  video.muted = false;
+  try {
+    await video.play();
+    if (box) box.classList.add('is-playing');
+  } catch (_) { if (box) box.classList.remove('is-playing'); }
+}
+function autoPlay() {
+  const video = kEl.querySelector('.kx-video video');
+  if (video) playVideo(video);
+}
+function videoPlaying() {
+  const video = kEl.querySelector('.kx-video video');
+  return !!(video && !video.paused && !video.ended);
 }
 function renderQr() {
   const url = `${location.origin}/phone.html${testMode ? '?test=1' : ''}`;
@@ -72,7 +99,7 @@ function selectedSession() { return snapshot && snapshot.selected; }
 function clearIdle() { clearTimeout(idleTimer); idleTimer = null; }
 function syncIdle() {
   const session = selectedSession();
-  if (!session || session.stage === 'verhaal' || session.stage === 'einde') { clearIdle(); return; }
+  if (!session || session.stage === 'verhaal' || session.stage === 'einde' || videoPlaying()) { clearIdle(); return; }
   if (idleTimer) return;
   idleTimer = setTimeout(async () => {
     idleTimer = null;
@@ -108,15 +135,11 @@ kEl.addEventListener('click', async (event) => {
     catch (error) { showError(error.message); }
     return;
   }
-  if (button.dataset.act === 'play_intro') {
-    const video = document.getElementById('introVideo');
-    if (video) {
-      try {
-        await video.play();
-        button.classList.add('is-playing');
-        setTimeout(() => { button.hidden = true; }, 320);
-      } catch (_) { button.classList.remove('is-playing'); }
-    }
+  if (button.dataset.act === 'play_video' || button.dataset.act === 'replay_video') {
+    const video = document.getElementById(button.dataset.video);
+    if (video && button.dataset.act === 'replay_video') video.currentTime = 0;
+    await playVideo(video);
+    clearIdle();
     return;
   }
   if (button.dataset.act === 'home') {
@@ -135,11 +158,24 @@ kEl.addEventListener('click', async (event) => {
   } catch (error) { showError(error.message); }
 });
 kEl.addEventListener('ended', async (event) => {
+  const box = videoBox(event.target);
+  if (box) { box.classList.remove('is-playing'); box.classList.add('is-ended'); }
+  syncIdle();
   if (event.target.id !== 'introVideo') return;
   const session = selectedSession();
   if (!session || session.stage !== 'verhaal') return;
   try { setState(await request('/api/kiosk/action', { id: session.id, type: 'story_done' })); }
   catch (error) { showError(error.message); }
+}, true);
+kEl.addEventListener('pause', (event) => {
+  const box = videoBox(event.target);
+  if (box && !event.target.ended) box.classList.remove('is-playing');
+  syncIdle();
+}, true);
+kEl.addEventListener('play', (event) => {
+  const box = videoBox(event.target);
+  if (box) { box.classList.add('is-playing'); box.classList.remove('is-ended'); }
+  clearIdle();
 }, true);
 
 function fit() {

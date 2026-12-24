@@ -57,19 +57,6 @@ const codeBoxes = (top, code) => `<div class="a" style="left:24px;top:${top}px;w
 const symbolCircle = (left, top, icon) => `<div class="a symbol" style="left:${left}px;top:${top}px">${icon}</div>`;
 const orderedItems = (state) => (state && state.order ? state.order : CONFIG.ORDER_START).map((n) => ITEMS[n - 1]);
 const animalBadge = (animal, cls) => `<span class="${cls || 'animal-badge'}">${animal ? animal.name : ''}</span>`;
-function phoneAnimalChoices(free, error) {
-  if (error) return `<p class="a animal-error">${error}</p>`;
-  if (!free) return '<p class="a animal-error">Beschikbare diertjes laden…</p>';
-  if (!free.length) return '<p class="a animal-error">Alle diertjes zijn op pad. Even geduld, er komt er snel eentje vrij.</p>';
-  return free.map((animal, i) => `<button class="a animal-choice" type="button" data-act="choose_animal" data-animal="${animal.id}" style="left:${24 + i % 2 * 174}px;top:${270 + Math.floor(i / 2) * 146}px"><span class="animal-circle">${animal.name}</span></button>`).join('');
-}
-function phoneProgress(state) {
-  const found = state && state.found || [];
-  return `<div class="phone-progress" aria-label="Voortgang">${ITEMS.map((_, i) => {
-    const item = ITEMS[found[i] - 1];
-    return `<span class="progress-dot${item ? ' found' : ''}"${item ? ` aria-label="${item.name} gevonden"` : ' aria-label="Nog niet gevonden"'}>${item ? itemSvg(item, 28) : '?'}</span>`;
-  }).join('')}</div>`;
-}
 const phoneAnimation = (n) => `<img class="phone-animation" src="animations/opd${n}.gif" alt="Uitleg opdracht ${n}" loading="eager">`;
 const kioskAnimation = (n) => `<img class="kiosk-animation" src="animations/opd${n}.gif" alt="Uitleg opdracht ${n}" loading="eager">`;
 const completeAnimation = (n) => `<img class="complete-animation" src="animations/opd${n}_complete.gif" alt="" loading="eager">`;
@@ -86,136 +73,180 @@ const ITEM_ART = [
 const ITEMS = CONFIG.ITEMS.map((item, i) => ({ ...item, svg: ITEM_ART[i] }));
 const itemSvg = (it, size) => `<svg width="${size}" height="${size}" viewBox="-28 -28 56 56" aria-hidden="true">${it.svg}</svg>`;
 
+/* ---------- huisstijl van de video's (gsm) ----------
+   Elk scherm = een zachte, gedimde scène uit de video's + crèmekaarten met de tekst.
+   De scène is decor: de kaart en de knop zijn altijd het helderste punt. */
+const POST_NAMES = ['Kabelpost', 'Receptpost', 'Luisterpost', 'Warm-koudpost', 'Kattenpost'];
+const POST_SCENES = ['kabelpost', 'receptpost', 'luisterpost', 'warmkoud', 'kattenpost'];
+const TREASURE_FILES = ['lampje', 'receptboekje', 'muziekdoosje', 'kompas', 'sleutel'];
+const ITEM_THE = ['het lampje', 'het receptboekje', 'het muziekdoosje', 'het kompas', 'de sleutel'];
+const itemNo = (st) => (st && st.item >= 1 && st.item <= 5 ? st.item : 1);
+const treasureImg = (n, size, cls) => `<img class="${cls || 'treasure'}" src="img/ui/schat_${TREASURE_FILES[n - 1]}.png" width="${size}" height="${size}" alt="">`;
+const scene = (name, mood) => `<div class="scene${mood ? ' ' + mood : ''}" style="background-image:url(img/ui/bg_${name}_gsm.jpg)" aria-hidden="true"></div><div class="scene-dim${mood ? ' ' + mood : ''}" aria-hidden="true"></div>`;
+const sprite = (name, left, top, width, extra) => `<img class="a sprite${extra ? ' ' + extra : ''}" src="img/ui/${name}.png" style="left:${left}px;top:${top}px;width:${width}px" alt="">`;
+const mcard = (top, height, inner, extra) => `<section class="a mcard${extra ? ' ' + extra : ''}" style="top:${top}px${height ? ';height:' + height + 'px' : ''}">${inner}</section>`;
+const mpill = (text, n) => `<span class="mpill${n ? ' acc' + n : ''}">${text}</span>`;
+const postPill = (n) => mpill(`Post ${n} · ${POST_NAMES[n - 1]}`, n);
+const mh = (text, cls) => `<h1 class="mh${cls ? ' ' + cls : ''}">${text}</h1>`;
+const mp = (text, cls) => `<p class="mp${cls ? ' ' + cls : ''}">${text}</p>`;
+const mbtn = (label, act, top) => `<button class="a btn mbtn" type="button" data-act="${act}"${top ? ` style="top:${top}px"` : ''}>${label}</button>`;
+const helpTip = (text) => `<details class="a help-tip"><summary>Ik heb hulp nodig</summary><p>${text}</p></details>`;
+const glow = (n, top, size) => `<div class="a treasure-glow" style="top:${top}px;width:${size}px;height:${size}px;left:${(390 - size) / 2}px">${treasureImg(n, Math.round(size * .62))}</div>`;
+
+function phoneAnimalChoices(free, error) {
+  if (error) return mcard(262, 0, mp(error));
+  if (!free) return mcard(262, 0, mp('Beschikbare diertjes laden…'));
+  if (!free.length) return mcard(262, 0, mh('Even wachten…', 'small') + mp('Alle diertjes zijn op pad. Zodra een gezin klaar is, komt hier vanzelf een diertje vrij.'));
+  return free.map((animal, i) => `<button class="a animal-choice" type="button" data-act="choose_animal" data-animal="${animal.id}" style="left:${32 + i % 2 * 186}px;top:${256 + Math.floor(i / 2) * 136}px"><span class="animal-circle">${animal.name}</span></button>`).join('');
+}
+function phoneProgress(state) {
+  const found = state && state.found || [];
+  return `<div class="phone-progress" aria-label="Gevonden schatten: ${found.length} van 5">${ITEMS.map((_, i) => {
+    const n = found[i];
+    return `<span class="progress-dot${n ? ' found' : ''}"${n ? ` aria-label="${ITEMS[n - 1].name} gevonden"` : ''}>${n ? treasureImg(n, 34, 'dot-img') : ''}</span>`;
+  }).join('')}</div>`;
+}
+
 /* ---------- schermen ---------- */
-/* volgorde = volgorde van de tijdelijke navigatie. primaire knoppen springen naar het scherm met de opgegeven id */
 const SCREENS = [
   { id: 'welkom', name: '1 · Welkom', role: ROLE_ALL, body: (st, ctx) =>
-    title(104, 'Welk diertje ben jij?') + desc(158, ctx && ctx.message || 'Kies een diertje om te beginnen.') + phoneAnimalChoices(ctx && ctx.free, ctx && ctx.error) },
-  { id: 'post1', name: '3 · Post 1 · Kabels', role: ROLE_DUO, body:
-    title(151, 'Verbind de kabels', 'navy') +
-    desc(203, 'Kind: verbind de vier koorden met het contact met hetzelfde symbool. Volwassene: lees het patroon voor.') +
-    `<div class="a card" style="left:24px;top:359px;width:342px;height:150px"><div class="a lab" style="left:16px;top:14px">Het patroon voor de volwassene</div>
-      ${[I.circle, I.triangle, I.square, I.star].map((s, i) => `<div class="a tile" style="left:${16 + i * 80}px;top:50px;width:70px">${s}</div>`).join('')}</div>` +
-    mouseGroup(0, 520, false) + helpLink() },
-  { id: 'post2', name: '4 · Post 2 · Recept', role: ROLE_DUO, body:
-    title(151, 'Leg het recept', 'navy') +
-    desc(203, 'Kind: zoek de stroken waarvan de randen in elkaar passen. Volwassene: lees de tekst om de volgorde te controleren.') +
-    `<div class="a card" style="left:24px;top:359px;width:342px;height:272px"><div class="a lab" style="left:16px;top:14px">De stroken van het recept</div>
-      ${[1, 2, 3, 4, 5].map((n, i) => `<div class="a strip" style="left:16px;top:${48 + i * 44}px;width:310px"><b>${n}</b>Tekst van strook ${n}</div>`).join('')}</div>` +
-    helpLink() },
-  { id: 'post3', name: '5 · Post 3 · Luisterpost', role: ROLE_DUO, body:
-    title(151, 'Luister samen', 'navy') +
-    desc(203, 'Jullie staan bij twee verschillende palen. Praat met elkaar en vind het juiste geluid.') +
-    `<div class="a card" style="left:24px;top:331px;width:165px;height:176px"><div class="a" style="left:16px;top:16px">${I.ear}</div><div class="a lab" style="left:16px;top:66px">Post A</div><div class="a" style="left:16px;top:92px;width:136px;font-size:16px;line-height:22px">Houd je oor tegen het doosje en luister.</div></div>
-     <div class="a card" style="left:201px;top:331px;width:165px;height:176px"><div class="a" style="left:16px;top:16px">${I.hand}</div><div class="a lab" style="left:16px;top:66px">Post B</div><div class="a" style="left:16px;top:92px;width:136px;font-size:16px;line-height:22px">Kies de knop met het juiste symbool.</div></div>` +
-    mouseGroup(0, 520, false) + helpLink() },
-  { id: 'post4', name: '6 · Post 4 · Zoek de locatie', role: ROLE_DUO, body:
-    title(151, 'Zoek de locatie', 'navy') + desc(203, 'Zoek met de gsm. De thermometer laat zien hoe dichtbij je bent.') +
-    mouseGroup(0, 413, false) +
-    `<div class="a card" style="left:207px;top:259px;width:120px;height:406px"><svg class="a" style="left:0;top:0" width="120" height="406" viewBox="0 0 120 406" role="img" aria-label="Thermometer die laat zien hoe dichtbij je bent">
-      <rect x="44" y="24" width="32" height="294" rx="16" fill="#fff" stroke="${INK}" stroke-width="3"/><rect x="50" y="30" width="20" height="282" rx="10" fill="#CED9DF"/>
-      <clipPath id="tc"><rect x="50" y="30" width="20" height="282" rx="10"/></clipPath><rect id="thfill" clip-path="url(#tc)" x="50" y="312" width="20" height="0" fill="${INK}"/>
-      <g stroke="#fff" stroke-width="2">${Array.from({ length: 16 }, (_, i) => `<path d="M50 ${50 + i * 16} h9"/>`).join('')}</g>
-      <circle cx="60" cy="338" r="40" fill="${INK}"/></svg></div>` +
-    hint(44, 670, INK, 'Je gsm trilt als je er bent') + helpLink() },
-  { id: 'post5', name: '7 · Post 5 · Word niet gevangen', role: ROLE_DUO, body:
-    title(218, 'Word niet gevangen') + desc(270, 'Probeer zo stil mogelijk het pad af te lopen of de kat zal je vangen') +
-    `<div class="a track" style="top:350px"><i id="noise" style="width:0"></i></div><div class="a scale" style="top:389px"><span>muisstil</span><span>te luid</span></div>` +
-    hint(24, 435, 'var(--orange)', 'Je gsm trilt als je te veel beweegt') + helpLink() },
-  { id: 'gelukt', name: '8 · Gelukt (post 1 tot 3)', role: ROLE_ALL, tone: 'ok', body:
-    (st) => `<div class="a complete-phone" style="left:24px;top:248px">${completeAnimation(st.item)}</div>` +
-    title(478, 'Gelukt! De muizen zijn blij', 'ok') + desc(574, 'Het doosje wordt nu geopend') + primary('Ga verder', 'to_leg') },
-  { id: 'code', name: '9 · Goed gedaan met code (post 4 en 5)', role: ROLE_ALL, tone: 'ok', body: (st) =>
-    `<div class="a complete-phone" style="left:24px;top:248px">${completeAnimation(st.item)}</div>` +
-    title(475, 'Goed gedaan!', 'ok') + desc(535, 'De code van het kistje is') + codeBoxes(579, (CONFIG.CODES[st.item] || ['?', '?', '?'])) + (st.item === 4 ? `<div class="a" style="left:24px;top:683px;width:342px;font-size:16px;line-height:22px;text-align:center">Het kistje staat binnen 5 meter van waar je nu bent.</div>` : '') + primary('Ga verder', 'to_leg') },  { id: 'oei', name: '10 · Oei, fout', role: ROLE_DUO, tone: 'bad', body:
-    `<svg class="a" style="left:24px;top:279px" width="342" height="210" viewBox="0 0 342 210">${groundEl(100, 185, 200, 18, '#EBCFC9')}${mouse(119, 10, 156, 180, true)}</svg>` +
-    symbolCircle(36, 292, I.cross) +
-    title(497, 'Oei, probeer het nog eens!') + desc(585, 'Probeer het opnieuw, stap voor stap.') + primary('Probeer opnieuw', 'retry') },
-  { id: 'einde', name: '11 · Einde · De muizen zijn thuis', role: ROLE_ALL, body:
-    title(226, 'De muizen zijn thuis!') + desc(278, 'Volg hoe het verhaal afloopt op het centrale scherm.') + family(24, 358, true) + primary('Naar het muizenhol', 'restart') }
+    scene('abdij') +
+    `<div class="a brand"><span>De muizen van</span><b>Ename</b></div>` +
+    mcard(112, 128, mh('Welk diertje ben jij?') + mp(ctx && ctx.message || 'Kies een vrij diertje. Zo vindt het grote scherm jullie terug.')) +
+    phoneAnimalChoices(ctx && ctx.free, ctx && ctx.error) +
+    sprite('familie', 70, 690, 250) },
+
+  { id: 'post1', name: '3 · Post 1 · Kabels', role: ROLE_DUO, body: () =>
+    scene('kabelpost') +
+    mcard(84, 236, postPill(1) + mh('Verbind de kabels') +
+      mp('<b>Kind:</b> steek elke kabel in het contact met hetzelfde symbool.<br><b>Volwassene:</b> lees het patroon voor.')) +
+    mcard(334, 150, `<div class="mlabel">Patroon voor de volwassene</div><div class="symbol-row">${[I.circle, I.triangle, I.square, I.star].map((s) => `<span class="tile">${s}</span>`).join('')}</div>`) +
+    sprite('muis_kind', 24, 498, 120) +
+    `<div class="a bubble" style="left:150px;top:530px;width:216px">Klaar? Dan gaat het kistje vanzelf open.</div>` +
+    helpTip('Kijk naar het symbool aan het einde van elke kabel. Hetzelfde symbool staat bij het juiste contact. Duw de stekker goed aan.') },
+
+  { id: 'post2', name: '4 · Post 2 · Recept', role: ROLE_DUO, body: () =>
+    scene('receptpost') +
+    mcard(84, 236, postPill(2) + mh('Leg het recept') +
+      mp('<b>Kind:</b> zoek de stroken waarvan de randen in elkaar passen.<br><b>Volwassene:</b> lees de tekst om de volgorde te controleren.')) +
+    mcard(334, 300, `<div class="mlabel">5 stroken, 5 gleufjes</div>${[1, 2, 3, 4, 5].map((n) => `<div class="strip-row"><b>${n}</b><svg viewBox="0 0 180 30" width="180" height="30" aria-hidden="true"><path d="M2 4h${30 + n * 14}l8 -3 8 3H178v22H${48 + n * 14}l-8 3 -8 -3H2z" fill="#F3DDB7" stroke="#1E2140" stroke-width="2"/></svg></div>`).join('')}`, 'narrow') +
+    sprite('muis_oma', 262, 470, 112) +
+    helpTip('Duw elke strook goed plat in zijn gleufje, met de blauwe kant naar beneden. Gaat het kistje niet open? Haal de stroken eruit en leg ze opnieuw.') },
+
+  { id: 'post3', name: '5 · Post 3 · Luisterpost', role: ROLE_DUO, body: () =>
+    scene('luisterpost') +
+    mcard(84, 214, postPill(3) + mh('Luister samen') +
+      mp('Jullie staan elk bij een ander paaltje. Praat met elkaar en vind samen het juiste geluid.')) +
+    `<section class="a mcard half" style="left:20px;top:312px">${I.ear}<div class="mlabel">Paal A</div><p class="mp small">Hou je oor tegen het doosje en luister.</p></section>` +
+    `<section class="a mcard half" style="left:201px;top:312px">${I.hand}<div class="mlabel">Paal B</div><p class="mp small">Druk op de knop van het dier dat je hoort.</p></section>` +
+    sprite('muis_kind', 30, 520, 110) +
+    `<div class="a bubble" style="left:150px;top:540px;width:216px">Aan het einde hoor je een code. Onthoud ze goed!</div>` +
+    helpTip('Druk op eender welke knop om te starten. Lukt het niet? Wissel van plaats en probeer opnieuw.') },
+
+  { id: 'post4', name: '6 · Post 4 · Zoek de locatie', role: ROLE_DUO, body: () =>
+    scene('warmkoud') +
+    mcard(84, 0, postPill(4) + mh('Warm of koud?') + mp('Wandel rond. Hoe hoger de thermometer, hoe dichterbij. Je gsm trilt als je er bent.')) +
+    `<div class="a mcard thermo" style="left:240px;top:300px;width:130px;height:386px;padding:0"><svg class="a" style="left:5px;top:-14px" width="120" height="406" viewBox="0 0 120 406" role="img" aria-label="Thermometer die laat zien hoe dichtbij je bent">
+      <defs><linearGradient id="thg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#3E7CB1"/><stop offset=".55" stop-color="#C9506A"/><stop offset="1" stop-color="#E5543A"/></linearGradient></defs>
+      <rect x="44" y="24" width="32" height="294" rx="16" fill="#fff" stroke="#1E2140" stroke-width="3"/><rect x="50" y="30" width="20" height="282" rx="10" fill="#E3E6EE"/>
+      <clipPath id="tc"><rect x="50" y="30" width="20" height="282" rx="10"/></clipPath><rect id="thfill" clip-path="url(#tc)" x="50" y="312" width="20" height="0" fill="url(#thg)"/>
+      <g stroke="#1E2140" stroke-opacity=".35" stroke-width="2">${Array.from({ length: 16 }, (_, i) => `<path d="M80 ${50 + i * 16} h${i % 4 ? 6 : 12}"/>`).join('')}</g>
+      <circle cx="60" cy="350" r="38" fill="#3E7CB1" stroke="#1E2140" stroke-width="3"/><text x="60" y="358" text-anchor="middle" font-family="Fira Sans" font-weight="700" font-size="22" fill="#FFF6E8">°</text></svg>
+      <span class="thermo-lab hot">warm</span><span class="thermo-lab cold">koud</span></div>` +
+    sprite('muis_kind', 50, 450, 130) +
+    helpTip('Sta buiten, niet onder een dak, en wacht even tot de gps je vindt. Staat de locatie uit? Zet ze aan in de instellingen van je browser.') },
+
+  { id: 'post5', name: '7 · Post 5 · Word niet gevangen', role: ROLE_DUO, body: () =>
+    scene('kattenpost', 'dark') +
+    mcard(84, 214, postPill(5) + mh('Word niet gevangen') + mp('Loop muisstil het pad af. Praat niet en beweeg rustig, anders hoort de kat je!')) +
+    `<section class="a mcard timer-card" style="top:312px;height:164px"><div class="timer-ring"><span id="p5time">1:00</span></div><div class="timer-txt"><div class="mlabel">Nog muisstil blijven</div><div class="track"><i id="noise" style="width:0"></i></div><div class="scale"><span>muisstil</span><span>te luid</span></div></div></section>` +
+    sprite('kat', 60, 530, 270, 'cat') +
+    helpTip('Hou de gsm stil in je hand en fluister niet. De gsm trilt als je bijna te luid bent.') },
+
+  { id: 'gelukt', name: '8 · Gelukt (post 1 tot 3)', role: ROLE_ALL, tone: 'ok', body: (st) => {
+    const n = itemNo(st);
+    return scene(POST_SCENES[n - 1], 'happy') + glow(n, 96, 230) + sprite('muis_kind_blij', 14, 236, 110) +
+      mcard(352, 0, mpill('Post ' + n + ' gelukt', 'ok') + mh('Gelukt!', 'ok') +
+        mp(`Het kistje gaat nu open. Neem ${ITEM_THE[n - 1]} eruit.`) +
+        `<div class="next-step"><b>Daarna</b>Hou je gsm tegen ${ITEM_THE[n - 1]} om hem te scannen.</div>`) +
+      mbtn('Ik heb ' + ITEM_THE[n - 1] + ' vast', 'to_leg');
+  } },
+
+  { id: 'code', name: '9 · Goed gedaan met code (post 4 en 5)', role: ROLE_ALL, tone: 'ok', body: (st) => {
+    const n = itemNo(st), code = CONFIG.CODES[n] || ['?', '?', '?'];
+    const extra = n === 5
+      ? `<section class="a kaart-card" style="top:372px"><div class="mlabel">Hier ligt het kistje</div>${Kaart.html({ doel: 5, found: st && st.found, titel: 'Hier ligt het kistje van de kattenpost', zoom: 2.6, cls: 'h270' })}</section>`
+      : sprite('muis_kind_blij', 40, 400, 140) + `<div class="a bubble" style="left:190px;top:440px;width:176px">Het kistje staat binnen 5 meter van jullie!</div>`;
+    return scene(POST_SCENES[n - 1], 'happy') +
+      mcard(84, 274, mpill('Post ' + n + ' gelukt', 'ok') + mh('Goed gedaan!', 'ok') + mp('De code van het slotje is:') +
+        `<div class="code-row" role="group" aria-label="Code: ${code.join(' ')}">${code.map((c) => `<span class="codebox">${c}</span>`).join('')}</div>`) +
+      extra + mbtn('Ik heb ' + ITEM_THE[n - 1] + ' vast', 'to_leg');
+  } },
+
+  { id: 'oei', name: '10 · Oei, fout', role: ROLE_DUO, tone: 'bad', body: (st) => {
+    const n = itemNo(st), cat = n === 5;
+    return scene(POST_SCENES[n - 1], 'sad') +
+      (cat ? sprite('kat', 60, 150, 270, 'cat awake') + sprite('muis_kind_verdrietig', 150, 300, 90) : sprite('muis_kind_verdrietig', 125, 140, 140)) +
+      mcard(440, 0, mh(cat ? 'Oei, de kat hoorde je!' : 'Oei, nog niet juist', 'bad') +
+        mp(cat ? 'Geen nood. Ga terug naar het begin van het pad en probeer het nog eens, nog stiller.' : 'Geen nood. Probeer het opnieuw, stap voor stap.')) +
+      mbtn('Probeer opnieuw', 'retry');
+  } },
+
+  { id: 'einde', name: '11 · Einde · De muizen zijn thuis', role: ROLE_ALL, body: () =>
+    scene('heuvel', 'happy') +
+    mcard(84, 0, mh('De muizen zijn thuis!') + mp('Jullie vonden alle vijf de schatten. Kijk op het grote scherm hoe het verhaal afloopt.')) +
+    `<div class="a treasure-row">${[1, 2, 3, 4, 5].map((n) => treasureImg(n, 56)).join('')}</div>` +
+    sprite('familie', 25, 420, 340) +
+    mbtn('Klaar! Terug naar het begin', 'restart') }
 ];
 
-
-
 /* ======================================================================
-   Telefoon: extra schermen (kijk naar het muizenhol, info per voorwerp)
+   Telefoon: overstap-schermen (kijk naar het muizenhol, uitleg per schat)
    ====================================================================== */
-const monitorIcon = '<svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="#2A4F69" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="10" width="44" height="30" rx="4"/><path d="M20 48h16M28 40v8"/></svg>';
-const kijk = (id, ttl, txt) => ({ id, role: ROLE_ALL, body:
-  symbolCircle(151, 150, monitorIcon) + title(272, ttl, 'navy') + desc(380, txt) + family(24, 520, true) });
+const monitorIcon = '<svg width="44" height="44" viewBox="0 0 56 56" fill="none" stroke="#1E2140" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="10" width="44" height="30" rx="4"/><path d="M20 48h16M28 40v8"/></svg>';
 const PHONE = Object.fromEntries(SCREENS.map(s => [s.id, s]));
 PHONE.kijkVerhaal = { id: 'kijkVerhaal', role: ROLE_ALL, body: (st) => {
-  const animal = st.animal && typeof st.animal === 'object'
-    ? st.animal
-    : CONFIG.ANIMALS.find((entry) => entry.id === st.animal);
-  return title(174, 'Ga naar het muizenhol', 'navy') + desc(230, 'Tik op jouw diertje op het scherm.') +
-    `<div class="a phone-animal-badge" style="left:130px;top:380px">${animalBadge(animal, 'animal-circle')}</div>`;
+  const animal = st && st.animal && typeof st.animal === 'object' ? st.animal : CONFIG.ANIMALS.find((entry) => entry.id === (st && st.animal));
+  return scene('muizenhol') +
+    mcard(84, 0, mpill('Overstap', 0) + `<div class="with-icon">${monitorIcon}${mh('Kijk naar het grote scherm')}</div>` +
+      mp('Tik daar op jullie diertje. Daarna vertellen de muizen hun verhaal.')) +
+    `<div class="a phone-animal-badge"><span class="mlabel">Jullie diertje</span><span class="animal-circle big">${animal ? animal.name : '?'}</span></div>` +
+    sprite('familie', 45, 600, 300);
 } };
 PHONE.kijkKeuze = { id: 'kijkKeuze', role: ROLE_ALL, body: (st) =>
-  title(104, 'Wat zoeken we?', 'navy') + desc(150, 'Kies een voorwerp om de opdracht te starten.') +
+  scene('muizenhol_schatten') +
+  mcard(84, 0, mh('Wat zoeken we?') + mp('Kies er één. Daarna wandel je naar die post.')) +
   orderedItems(st).map((it, i) => {
-    const item = ITEMS.indexOf(it) + 1;
-    const found = st && Array.isArray(st.found) && st.found.includes(item);
-    return `<button type="button" class="a phone-item-choice" data-act="pick" data-item="${item}"${found ? ' disabled aria-label="' + it.name + ', al gevonden"' : ''} style="top:${244 + i * 88}px">${itemSvg(it, 54)}<span>${it.name}</span></button>`;
+    const n = ITEMS.indexOf(it) + 1;
+    const found = st && Array.isArray(st.found) && st.found.includes(n);
+    return `<button type="button" class="a phone-item-choice acc${n}" data-act="pick" data-item="${n}"${found ? ' disabled aria-label="' + it.name + ', al gevonden"' : ''} style="top:${236 + i * 96}px">${treasureImg(n, 60)}<span class="pic-txt"><b>${it.name}</b><small>Post ${n} · ${POST_NAMES[n - 1]}</small></span><span class="pic-go">${found ? 'gevonden ✓' : '›'}</span></button>`;
   }).join('') };
-PHONE.kijkLeg = kijk('kijkLeg', 'Scan het voorwerp met je gsm', 'Hou je gsm tegen het voorwerp.');
-PHONE.kijkGevonden = kijk('kijkGevonden', 'Goed zo!', 'Het voorwerp is herkend. Kijk naar het scherm in het muizenhol.');
+PHONE.kijkLeg = { id: 'kijkLeg', role: ROLE_ALL, body: (st) => {
+  const n = itemNo(st);
+  return scene(POST_SCENES[n - 1]) +
+    mcard(84, 0, mpill('Laatste stap', n) + mh('Scan ' + ITEM_THE[n - 1]) +
+      mp(`Hou de bovenkant van je gsm tegen het rondje op ${ITEM_THE[n - 1]}. Er opent vanzelf een pagina.`)) +
+    `<div class="a scan-target" style="top:330px">${treasureImg(n, 150)}<span class="scan-ring"></span><span class="scan-ring r2"></span></div>` +
+    `<button class="a link mlink" type="button" data-act="open_code">Lukt scannen niet? Typ de code</button>`;
+} };
+PHONE.kijkGevonden = { id: 'kijkGevonden', role: ROLE_ALL, body: (st) => {
+  const n = itemNo(st);
+  return scene('muizenhol_schatten', 'happy') + glow(n, 72, 210) + sprite('muis_kind_blij', 268, 180, 96) +
+    mcard(300, 0, mpill('Gevonden', 'ok') + mh('Je vond ' + ITEM_THE[n - 1] + '!', 'ok') +
+      `<div class="next-step"><b>Nu</b>Ga terug naar het muizenhol en kijk naar het grote scherm.</div>`) +
+    `<section class="a kaart-card" style="top:556px"><div class="mlabel">Zo wandel je terug</div>${Kaart.html({ doel: 'hol', found: st && st.found, titel: 'Wandel terug naar het muizenhol', zoom: 1.6, cls: 'h206' })}</section>`;
+} };
 ITEMS.forEach((it, i) => {
-  PHONE['info' + (i + 1)] = { id: 'info' + (i + 1), role: ROLE_ALL, body:
-    `<div class="a card phone-explanation" style="left:24px;top:148px;width:342px;height:200px">${phoneAnimation(i + 1)}</div>` +
-    title(376, it.name, 'navy') +
-    `<div class="phone-info-actions"><button class="link" type="button" data-act="back">&lt; Kies een ander voorwerp</button>${primary('Naar de opdracht', 'to_task')}</div>` };
+  const n = i + 1;
+  PHONE['info' + n] = { id: 'info' + n, role: ROLE_ALL, body: (st) =>
+    scene(POST_SCENES[i]) +
+    `<div class="a video-card info-video"><video src="animations/post${n}_uitleg.mp4#t=0.8" controls playsinline preload="metadata" aria-label="Uitlegvideo ${POST_NAMES[i]}"></video></div>` +
+    mcard(278, 0, `<div class="with-icon right">${treasureImg(n, 64)}<div>${postPill(n)}${mh(it.name)}</div></div>` +
+      mp(`Wandel naar de <b>${POST_NAMES[i].toLowerCase()}</b> (roze op de kaart). Ben je er? Tik op <b>Naar de opdracht</b>.`)) +
+    `<section class="a kaart-card info-kaart"><div class="mlabel">Hier moeten jullie naartoe</div>${Kaart.html({ doel: n, found: st && st.found, titel: 'Wandel naar de ' + POST_NAMES[i].toLowerCase(), cls: 'h138' })}</section>` +
+    `<div class="phone-info-actions"><button class="link mlink" type="button" data-act="back">‹ Kies een andere schat</button>${mbtn('Naar de opdracht', 'to_task')}</div>` };
 });
 
 /* ======================================================================
    Kiosk (1920 x 1080): eigen voorstel, er zijn nog geen wireframes
    ====================================================================== */
-const kt = (top, text, cls, left) => `<h1 class="a kt ${cls || ''}" style="top:${top}px${left ? ';left:' + left + 'px' : ''}">${text}</h1>`;
-const kd = (top, text, left, w) => `<p class="a kd" style="top:${top}px;${left ? 'left:' + left + 'px;' : ''}${w ? 'width:' + w + 'px' : ''}">${text}</p>`;
-const kbtn = (label, act, left, top) => `<button class="a kbtn" data-act="${act}" style="left:${left || 120}px;top:${top || 880}px">&gt; ${label}</button>`;
-const klink = (label, act, left, top) => `<button class="a klink" data-act="${act}" style="left:${left}px;top:${top}px">${label}</button>`;
-function kioskWelcome(snapshot) {
-  if (!snapshot || !Array.isArray(snapshot.active)) {
-    return kt(180, 'Welkom') + kd(310, 'Klik om verder te gaan.') + family(960, 330, false, null, 2.4) + kbtn('Verder', 'start');
-  }
-  return kt(90, 'Scan de QR-code om mee te spelen') +
-    `<a class="a qr-tap" id="qrPhoneLink" href="#"><div id="qrCode" class="qr-code"></div></a>` +
-    `<a class="a qr-text" id="qrTextLink" href="#">Open op je gsm: <span id="qrUrlText"></span></a>` +
-    snapshot.active.map((s, i) => {
-      const animal = CONFIG.ANIMALS.find((entry) => entry.id === s.animal.id);
-      return `<button type="button" class="a kiosk-animal" data-session="${s.id}" style="left:${760 + i % 3 * 360}px;top:${250 + Math.floor(i / 3) * 330}px"><span class="kiosk-animal-circle">${animal ? animal.name : s.animal.name}</span></button>`;
-    }).join('') + kbtn('Verder', 'continue', 120, 880);
-}
-/* legende met alle voorwerpen in cirkels: nog niet gevonden = doorzichtig, gevonden = volledig zichtbaar */
-function legend(top, state) {
-  const found = state && state.found || [];
-  return `<div class="a klab" style="left:120px;top:${top}px">Gevonden spulletjes: ${found.length} van ${ITEMS.length}</div>` +
-    ITEMS.map((_, i) => {
-      const item = ITEMS[found[i] - 1];
-      return `<div class="a kcircle ${item ? 'on' : 'off'}" style="left:${120 + i * 170}px;top:${top + 56}px" role="img" aria-label="${item ? item.name + ' gevonden' : 'Nog niet gevonden'}">${item ? itemSvg(item, 92) : '?'}</div>`;
-    }).join('');
-}
-const KIOSK = {
-  welkom: (snapshot) => kioskWelcome(snapshot),
-  verhaal: () => `<div class="kintro"><video id="introVideo" muted playsinline preload="auto" controlslist="nodownload noplaybackrate nofullscreen" disablepictureinpicture aria-label="Intro van het muizenverhaal"><source src="animations/intro.mp4" type="video/mp4"></video><button class="intro-play" type="button" data-act="play_intro" aria-label="Speel de intro af"><span aria-hidden="true">▶</span></button><button class="intro-skip" type="button" data-act="story_done">Intro overslaan</button></div>`,
-  keuze: (_, state) => kt(100, 'Wat zoeken we?') + kd(220, 'Tik op een voorwerp om de opdracht te zien.') +
-    orderedItems(state).map((it, i) => {
-      const item = ITEMS.indexOf(it) + 1;
-      const found = state && Array.isArray(state.found) && state.found.includes(item);
-      return `<button type="button" class="a kcard ktile" data-act="pick" data-item="${item}"${found ? ' disabled aria-label="' + it.name + ', al gevonden"' : ''} style="left:${80 + i * 360}px;top:310px;width:320px;height:300px">${itemSvg(it, 170)}<span>${it.name}</span></button>`;
-    }).join('') +
-    legend(690, state),
-  einde: () => kt(180, 'De muizen zijn thuis!') + kd(310, 'hier speelt het slotverhaal af', 120, 1000) + family(960, 480, true, null, 2.4) + kbtn('Terug naar startscherm', 'home', 120, 880)
-};
-ITEMS.forEach((it, i) => {
-  KIOSK['info' + (i + 1)] = () =>
-    `<div class="a kcard k-map"><img src="img/kaart.png" alt="Kaart van de omgeving">${it.pin ? `<span class="map-pin" style="left:${it.pin.x}%;top:${it.pin.y}%"></span>` : ''}</div>` +
-    kt(250, it.name, 'navy', 860) +
-    kbtn('Naar de opdracht', 'to_task', 860, 640) + klink('&lt; Kies een ander voorwerp', 'back', 860, 800);
-  KIOSK['gevonden' + (i + 1)] = (f, state) =>
-    `<div class="a ksym" style="left:120px;top:120px">${I.check.replace('width="56" height="56"', 'width="100" height="100"')}</div>` +
-    kt(330, `${it.name} gevonden!`, 'ok found-title') + kd(450, 'Placeholder: hier komt de tekst bij het voorwerp.', 120, 900) +
-    `<div class="a ksym big" style="left:1180px;top:160px">${itemSvg(it, 330)}</div>` +
-    legend(640, state) + kbtn('Verder', 'next', 120, 880);
-});
-

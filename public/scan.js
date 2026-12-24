@@ -4,7 +4,10 @@ const testMode = new URLSearchParams(location.search).get('test') === '1';
 const storage = testMode ? sessionStorage : localStorage;
 const sessionKey = 'ename.sid';
 const token = new URLSearchParams(location.search).get('t') || '';
-let sid = null, active = [], message = '', codeOpen = false, busy = false, pendingCredentials = null;
+const params = new URLSearchParams(location.search);
+const TREASURES = ['lampje', 'receptboekje', 'muziekdoosje', 'kompas', 'sleutel'];
+const THE = ['het lampje', 'het receptboekje', 'het muziekdoosje', 'het kompas', 'de sleutel'];
+let sid = null, active = [], message = '', codeOpen = params.get('code') === '1', busy = false, pendingCredentials = null;
 
 try { sid = storage.getItem(sessionKey); } catch (_) { sid = null; }
 async function request(url, data) {
@@ -19,6 +22,15 @@ function saveSid(value) {
   sid = value;
   try { storage.setItem(sessionKey, value); } catch (_) { message = 'Deze browser kan de spelsessie niet bewaren.'; }
 }
+const backUrl = () => `phone.html${testMode ? '?test=1' : ''}`;
+/* Overstap na een geslaagde scan: eerst duidelijk tonen wat er gevonden is. */
+function renderFound(n) {
+  const i = Math.max(1, Math.min(5, n || 1)) - 1;
+  app.innerHTML = `<div class="scan-found" role="status"><div class="treasure-glow"><img src="img/ui/schat_${TREASURES[i]}.png" width="130" height="130" alt=""></div>
+    <h1>Je vond ${THE[i]}!</h1><p class="scan-message">Ga terug naar het muizenhol en kijk naar het grote scherm.</p>
+    <a class="scan-button" href="${backUrl()}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Verder</a></div>`;
+  setTimeout(() => location.replace(backUrl()), 4000);
+}
 function render() {
   const buttons = testMode && sid
     ? `<section class="scan-simulate"><h2>Testmodus</h2>${CONFIG.ITEMS.map((item) => `<button type="button" class="scan-button" data-token="${item.token}">Simuleer scan: ${item.name}</button>`).join('')}</section>`
@@ -29,10 +41,10 @@ function render() {
   const noAnimals = !sid && !active.length
     ? '<p>Er zijn geen actieve diertjes. Start eerst een gezin via de QR-code op het scherm in het muizenhol.</p>'
     : '';
-  app.innerHTML = `<h1>Voorwerp scannen</h1><p class="scan-message" role="status">${message || 'Houd je gsm bij het voorwerp.'}</p>${animals}${noAnimals}${buttons}
-    <button class="scan-code-link" type="button" data-code-open>${codeOpen ? 'Reservecode' : 'Lukt scannen niet?'}</button>
-    ${codeOpen ? '<form class="scan-code-form"><label for="reserveCode">Voer de reservecode in</label><input id="reserveCode" name="code" maxlength="4" autocomplete="one-time-code"><button class="scan-button" type="submit">Code gebruiken</button></form>' : ''}
-    <p class="scan-back"><a href="phone.html${testMode ? '?test=1' : ''}">Terug naar het spel</a></p>`;
+  app.innerHTML = `<h1>${codeOpen ? 'Typ de code' : 'Schat scannen'}</h1><p class="scan-message" role="status">${message || (codeOpen ? 'Kan je gsm niet scannen? Typ de code van 4 tekens die op de schat staat.' : 'Hou je gsm tegen het rondje op de schat.')}</p>${animals}${noAnimals}${buttons}
+    <button class="scan-code-link" type="button" data-code-open>${codeOpen ? 'Code verbergen' : 'Lukt scannen niet? Typ de code'}</button>
+    ${codeOpen ? '<form class="scan-code-form"><label for="reserveCode">Code van de schat</label><input id="reserveCode" name="code" maxlength="4" autocomplete="one-time-code"><button class="scan-button" type="submit">Code gebruiken</button></form>' : ''}
+    <p class="scan-back"><a href="${backUrl()}">‹ Terug naar het spel</a></p>`;
 }
 async function loadActive() {
   try {
@@ -48,8 +60,8 @@ async function scanWithSession(credentials) {
   message = 'Even kijken…';
   render();
   try {
-    await request(`/api/sessions/${sid}/scan`, credentials);
-    location.replace(`phone.html${testMode ? '?test=1' : ''}`);
+    const result = await request(`/api/sessions/${sid}/scan`, credentials);
+    renderFound(result && result.state && result.state.item);
   } catch (error) {
     message = error.message;
     busy = false;
@@ -81,7 +93,7 @@ app.addEventListener('submit', async (event) => {
   if (!event.target.matches('.scan-code-form')) return;
   event.preventDefault();
   const code = new FormData(event.target).get('code');
-  if (!String(code || '').trim()) { message = 'Vul de reservecode in.'; render(); return; }
+  if (!String(code || '').trim()) { message = 'Vul de code van de schat in.'; render(); return; }
   if (sid) await scanWithSession({ code });
   else {
     pendingCredentials = { code: String(code).trim() };
@@ -91,9 +103,9 @@ app.addEventListener('submit', async (event) => {
 });
 
 if (sid) {
-  if (!token) { message = 'Deze scan is niet herkend. Probeer de reservecode.'; render(); }
+  if (!token) { if (!codeOpen) message = 'Deze scan is niet herkend. Typ de code die op de schat staat.'; render(); }
   else scanWithSession({ token });
 } else {
-  if (!token) message = 'Deze scan is niet herkend. Probeer de reservecode.';
+  if (!token && !codeOpen) message = 'Deze scan is niet herkend. Typ de code die op de schat staat.';
   loadActive();
 }

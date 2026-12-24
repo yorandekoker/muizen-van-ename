@@ -5,7 +5,7 @@ const KEY = 'ename.sid';
 const testMode = new URLSearchParams(location.search).get('test') === '1';
 const storage = testMode ? sessionStorage : localStorage;
 let sid = null, state = null, ctx = { free: null }, es = null, sensorKey = '', permAsked = false;
-let lastJson = '', fetching = false;
+let lastJson = '', fetching = false, p5Start = 0, p5Timer = null;
 
 try { sid = storage.getItem(KEY); } catch (_) { sid = null; }
 function saveSid(value) {
@@ -46,7 +46,7 @@ function render() {
   if (testMode && state && state.stage === 'opdr') {
     body += `<div class="phone-temp-actions"><button class="tmpbtn" type="button" data-act="back">&lt; Terug</button><button class="tmpbtn" type="button" data-act="solve">Opdracht voltooien</button></div>`;
   }
-  if (testMode && state && state.stage === 'leg') body += `<button class="a btn" data-act="open_scan">&gt; Open scanscherm</button>`;
+  if (testMode && state && state.stage === 'leg') body += `<button class="a btn" data-act="open_scan">Test: open scanscherm</button>`;
   if (state && state.stage === 'opdr' && state.item >= 4 && Sensors.needsPermission() && !permAsked) body += `<button class="a btn perm" data-act="perm">&gt; Sensoren toestaan</button>`;
   pEl.innerHTML = `<div class="phone-body">${body}</div>`;
   if (ctx.error) setFeedback(ctx.error);
@@ -55,8 +55,10 @@ function render() {
 
 function syncSensors() {
   const key = state && state.stage === 'opdr' && state.item >= 4 ? 'p' + state.item : '';
-  if (key === sensorKey) return;
+  if (key === sensorKey) { tickPost5(); return; }
   sensorKey = key; Sensors.stop();
+  clearInterval(p5Timer); p5Timer = null;
+  if (key === 'p5') { p5Start = Date.now(); p5Timer = setInterval(tickPost5, 250); tickPost5(); }
   if (key === 'p4') Sensors.startPost4(CONFIG.POST4, (lvl) => {
     const fill = document.getElementById('thfill');
     if (fill) { fill.setAttribute('y', 312 - 282 * lvl); fill.setAttribute('height', 282 * lvl); }
@@ -65,6 +67,18 @@ function syncSensors() {
     const noise = document.getElementById('noise');
     if (noise) noise.style.width = Math.round(lvl * 100) + '%';
   }, () => sendAct('fail', 5), () => sendAct('solve', 5));
+}
+
+/* Post 5: zichtbare aftelklok (zelfde duur als CONFIG.POST5.secondsIfNoEnd). */
+function tickPost5() {
+  const el = document.getElementById('p5time');
+  if (!el || !p5Start) return;
+  const total = CONFIG.POST5.secondsIfNoEnd || 60;
+  const left = Math.max(0, total - (Date.now() - p5Start) / 1000);
+  const s = Math.ceil(left);
+  el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const ring = el.parentElement;
+  if (ring) ring.style.setProperty('--left', (left / total * 100).toFixed(1) + '%');
 }
 
 function closeStream() { if (es) { es.close(); es = null; } }
@@ -144,6 +158,10 @@ pEl.addEventListener('click', async (event) => {
     return;
   }
   if (action === 'perm') { permAsked = true; await Sensors.request(); render(); return; }
+  if (action === 'open_code') {
+    location.href = `scan.html?code=1${testMode ? '&test=1' : ''}`;
+    return;
+  }
   if (action === 'open_scan') {
     location.href = `scan.html${testMode ? '?test=1' : ''}`;
     return;

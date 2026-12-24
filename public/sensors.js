@@ -52,8 +52,8 @@ const Sensors = (() => {
     let el = document.getElementById('geostatus');
     if (!host) { if (el) el.remove(); return; }
     if (!el) {
-      el = document.createElement('div'); el.id = 'geostatus'; el.className = 'a';
-      el.style.cssText = (fill ? 'left:24px;top:262px;width:170px;' : 'left:24px;top:480px;width:342px;') + 'font-size:15px;line-height:20px;color:#1c2b4a';
+      el = document.createElement('div'); el.id = 'geostatus'; el.className = 'a geostatus ' + (fill ? 'p4' : 'p5');
+      el.setAttribute('role', 'status');
       host.appendChild(el);
     }
     el.textContent = statusMsg;

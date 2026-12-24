@@ -1,0 +1,52 @@
+/* Kaart van de abdij: zelfde stijl als de UI (navy, crème, platte vormen). */
+.kaart{position:relative;overflow:hidden;background:#E4ECCB;border:3px solid #1E2140;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;font-family:'Fira Sans',system-ui,sans-serif;cursor:grab}
+.kaart:active{cursor:grabbing}
+.kaart-world{position:absolute;left:0;top:0;width:3040px;height:2520px;transform-origin:0 0;will-change:transform}
+.kaart-world img{display:block;width:3040px;height:2520px;pointer-events:none}
+.kaart-pins{position:absolute;inset:0;pointer-events:none}
+.kpin{position:absolute;left:0;top:0;width:0;height:0;will-change:transform;z-index:1}
+.kpin.doel{z-index:3}.kpin-hol{z-index:2}
+.kpin-dot{position:absolute;left:-23px;top:-23px;width:40px;height:40px;border-radius:50%;background:#FFF6E8;border:3px solid #1E2140;box-shadow:0 0 0 4px var(--c,#1E2140),0 3px 0 4px #1E2140;display:grid;place-items:center}
+.kpin-dot img{width:32px;height:32px}
+.kpin-lab{position:absolute;left:0;top:28px;transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:#1E2140;color:#FFF6E8;font:700 12px/1.1 'Fira Sans',sans-serif;letter-spacing:.02em}
+.kpin.rest{opacity:.5}
+.kpin.klaar .kpin-dot{background:#4E9A4A;box-shadow:0 0 0 4px #FFF6E8,0 3px 0 4px #1E2140}
+.kpin-check{width:16px;height:9px;border-left:4px solid #FFF6E8;border-bottom:4px solid #FFF6E8;transform:translateY(-2px) rotate(-45deg)}
+.kpin.doel .kpin-dot{left:-33px;top:-33px;width:60px;height:60px;box-shadow:0 0 0 5px #C9506A,0 4px 0 5px #1E2140}
+.kpin.doel .kpin-dot img{width:46px;height:46px}
+.kpin.doel .kpin-lab{top:38px;font-size:15px;padding:6px 14px;background:#C9506A;border:2px solid #1E2140}
+.kpin-pulse{position:absolute;left:-36px;top:-36px;width:72px;height:72px;border-radius:50%;border:5px solid #C9506A;animation:kpulse 1.6s ease-out infinite}
+@keyframes kpulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(2.4);opacity:0}}
+.kpin-hol-card{position:absolute;left:-36px;top:-30px;width:72px;height:52px;border-radius:14px;background:#FFF6E8;border:3px solid #1E2140;display:grid;place-items:center;overflow:hidden}
+.kpin-hol-card img{width:64px}
+.kpin-hol .kpin-lab{top:26px}
+.kpin-hol.doel .kpin-lab{background:#C9506A;border:2px solid #1E2140;font-size:15px}
+.kaart.ver .kpin:not(.doel):not(.kpin-hol) .kpin-lab{display:none}
+.kaart-ctrl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;z-index:5}
+.kaart-ctrl button{width:46px;height:46px;border-radius:50%;background:#FFF6E8;border:3px solid #1E2140;box-shadow:0 3px 0 #1E2140;color:#1E2140;font:700 26px/1 'Fira Sans',sans-serif;display:grid;place-items:center;padding:0;cursor:pointer}
+.kaart-ctrl button[data-k=doel]{font-size:20px}
+.kaart-ctrl button:active{transform:translateY(2px);box-shadow:0 1px 0 #1E2140}
+.kaart-preview{cursor:pointer;touch-action:auto}
+.kaart-open-hint{position:absolute;left:8px;top:8px;z-index:5;padding:5px 10px;border-radius:999px;background:rgba(30,33,64,.88);color:#FFF6E8;font:700 12px 'Fira Sans',sans-serif}
+.kaart-open-hint::before{content:"⤢ "}
+/* overlay over het hele gsm-scherm */
+.kaart-overlay{position:absolute;inset:0;z-index:60;background:#1E2140;display:flex;flex-direction:column}
+.kaart-overlay-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 14px 10px}
+.kaart-overlay-titel{color:#FFF6E8;font:700 19px/1.2 'Fira Sans',sans-serif}
+.kaart-close{flex:none;height:42px;padding:0 16px;border-radius:999px;border:3px solid #1E2140;background:#FFF6E8;color:#1E2140;font:700 15px 'Fira Sans',sans-serif;box-shadow:0 3px 0 #0d0f22;cursor:pointer}
+.kaart-overlay .kaart{flex:1;margin:0 10px 12px;border-color:#FFF6E8}
+/* kaartkaartjes in de gsm-schermen */
+.kaart-card{left:20px;width:350px;padding:10px;background:#FFF6E8;border:3px solid #1E2140;border-radius:22px;box-shadow:0 6px 0 rgba(30,33,64,.9),0 18px 34px rgba(0,0,0,.35)}
+.kaart-card .mlabel{margin:0 4px 6px}
+.kaart-card .kaart{width:100%}
+.mcard .kaart{margin-top:8px}
+/* kiosk: tabbladen Uitleg / Kaart */
+.kx-tabs{display:flex;gap:10px}
+.kx-tabs button{height:56px;padding:0 26px;border-radius:999px;border:3px solid #1E2140;background:#FFF6E8;color:#1E2140;font:700 22px 'Fira Sans',sans-serif;box-shadow:0 4px 0 #1E2140;cursor:pointer}
+.kx-tabs button.on{background:#1E2140;color:#FFF6E8;box-shadow:0 4px 0 #0d0f22}
+.kx-map .kaart{width:100%;height:100%;border-width:4px;border-radius:24px}
+.kx-map .kpin-dot{transform:scale(1.25)}.kx-map .kpin-lab{font-size:15px}
+.kx-map .kpin.doel .kpin-lab{font-size:19px}
+.kaart.h138{height:138px}.kaart.h206{height:206px}.kaart.h270{height:270px}
+.info-kaart{top:492px}
+.info-video{top:80px;height:186px}
